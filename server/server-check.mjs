@@ -113,3 +113,33 @@ test("built server rejects unknown environments and invalid upstream protocols",
     /Invalid API_PROXY_TARGET/,
   );
 });
+
+test("runtime env files configure ports with environment and shell precedence", async () => {
+  const { default: runtime } = await import("./runtime-env.cjs");
+  const root = await mkdtemp(path.join(os.tmpdir(), "waterdrop-admin-env-"));
+  try {
+    const load = (environment, env = {}) =>
+      runtime.loadRuntimeEnv(environment, { root, env });
+    assert.equal(load("dev").PORT, "9001");
+    assert.equal(load("stg").PORT, "9002");
+    await writeFile(
+      path.join(root, ".env"),
+      "PORT=9010\nHOST=0.0.0.0\nPRIVATE_KEY=not-forwarded\n",
+    );
+    assert.equal(load("dev").PORT, "9010");
+    assert.equal(load("dev").HOST, "0.0.0.0");
+    assert.equal(load("dev").PRIVATE_KEY, undefined);
+    await writeFile(path.join(root, ".env.dev"), "PORT=9011\n");
+    await writeFile(path.join(root, ".env.stg"), "PORT=9012\n");
+    assert.equal(load("dev").PORT, "9011");
+    assert.equal(load("stg").PORT, "9012");
+    await writeFile(path.join(root, ".env.dev.local"), "PORT=9013\n");
+    assert.equal(load("dev").PORT, "9013");
+    assert.equal(load("dev", { PORT: "9014" }).PORT, "9014");
+    assert.equal(load("dev", { API_ENV: "stg" }).API_ENV, "dev");
+    assert.throws(() => load("dev", { PORT: "invalid" }), /Invalid PORT/);
+    assert.throws(() => load("other"), /API_ENV/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

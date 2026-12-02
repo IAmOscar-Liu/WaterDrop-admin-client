@@ -1,6 +1,7 @@
-const ports = { local: 4173, dev: 9001, stg: 9002 };
+const { loadRuntimeEnv } = require("./server/runtime-env.cjs");
+const environments = ["local", "dev", "stg"];
 module.exports = {
-  apps: Object.entries(ports).map(([environment, port]) => ({
+  apps: environments.map((environment) => ({
     name: `waterdrop-admin-client-${environment}`,
     cwd: __dirname,
     script: "server/index.mjs",
@@ -12,8 +13,7 @@ module.exports = {
     time: true,
     env: {
       NODE_ENV: "production",
-      API_ENV: environment,
-      PORT: process.env.PORT || String(port),
+      ...loadRuntimeEnv(environment),
     },
   })),
 };

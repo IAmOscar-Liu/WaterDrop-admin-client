@@ -118,7 +118,7 @@ dev/stg 使用不同的程序、port 與建置目錄，可以在同一個 VM／�
 
 prod 預計使用 9000／`https://admin.waterdropping.com`，本次不啟用。
 
-PM2 使用上表 port；直接以 `npm run start:*` 執行時預設仍為 http://127.0.0.1:4173（可用 `PORT` 覆寫）。PM2 執行 `server/index.mjs`，提供靜態建置檔、SPA fallback、及 `/api` 反向代理；登入、refresh Cookie、multipart HTML 上傳皆使用相同來源。此模式不提供 HMR，修改後需重新建置／載入。
+PM2 使用上表 port；直接以 `npm run start:*` 執行時也使用相同環境的預設 port（可用 `.env` 或 shell `PORT` 覆寫）。PM2 執行 `server/index.mjs`，提供靜態建置檔、SPA fallback、及 `/api` 反向代理；登入、refresh Cookie、multipart HTML 上傳皆使用相同來源。此模式不提供 HMR，修改後需重新建置／載入。
 
 ```bash
 npm run pm2:status:dev
@@ -130,11 +130,23 @@ npm run pm2:stop:dev
 
 已建置時也可直接執行 `npm run start:local`、`npm run start:dev`、`npm run start:stg`，不經 PM2。請確保建置環境與執行環境一致。一般開發仍建議 `dev:dev`／`dev:stg`，以保留熱更新。
 
-建置檔伺服器設定在 `server/app.mjs`、`server/index.mjs`；PM2 設定在 `ecosystem.config.cjs`。執行時可用環境變數 `HOST`、`PORT`、`API_PROXY_TARGET` 覆寫監聽位置、port、代理目標（伺服器不讀取 Vite 的 `.env.local`）。例如：
+建置檔伺服器設定在 `server/app.mjs`、`server/index.mjs`；PM2 設定在 `ecosystem.config.cjs`。執行時可用環境變數 `HOST`、`PORT`、`API_PROXY_TARGET` 覆寫監聽位置、port、代理目標，PM2 與建置檔伺服器共用相同的環境檔載入邏輯。例如，在 dev checkout 的 `.env` 設定：
+
+```dotenv
+PORT=9001
+```
+
+之後只需：
 
 ```bash
-PORT=4180 npm run pm2:dev
+npm run pm2:dev
 ```
+
+不建立 `.env` 時，dev 仍預設使用 9001。修改 `.env` 後再次執行 `npm run pm2:dev` 即會重建並重新載入設定。
+
+優先順序為 shell 環境變數 > `.env.<環境>.local` > `.env.<環境>` > `.env` > 預設值；runtime 讀取 HOST／PORT／API_PROXY_TARGET，API_ENV 由 pm2／start 指令選定。共用一個 checkout 同時跑 dev/stg 時，請分別用 `.env.dev` 的 PORT=9001 與 `.env.stg` 的 PORT=9002，避免共用 `.env` 的單一 PORT 造成衝突。這些環境檔已加入 gitignore。
+
+本機 Vite 熱更新仍使用 5173；`.env` 的 PORT 設定只作用於建置檔伺服器與 PM2。
 
 在 VM 使用 Nginx 時，dev-admin 網域代理至 `127.0.0.1:9001`，stg-admin 網域代理至 `127.0.0.1:9002`。Node 伺服器處理 `/api`，預設轉送到 dev-api／stg-api HTTPS 網域，對應後端 port 分別為 5001／4010。也可在 VM 執行時以 `API_PROXY_TARGET=http://127.0.0.1:5001`（dev）或 `http://127.0.0.1:4010`（stg）直接轉送後端。
 
