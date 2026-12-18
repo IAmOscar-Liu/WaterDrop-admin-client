@@ -42,7 +42,6 @@ type Variant = {
 type Product = {
   id: string;
   name: string;
-  avatar: string | null;
   images: string[] | null;
   description: string;
   price: number | null;
@@ -72,11 +71,43 @@ function badge(status: Status) {
     </span>
   );
 }
-function photo(product: Product) {
-  return (
-    product.avatar ||
-    product.images?.[0] ||
-    product.variants.find((v) => v.images?.length)?.images?.[0]
+function productPhotos(p: Product) {
+  return [
+    ...new Set(
+      [
+        ...(p.images ?? []),
+        ...p.variants.flatMap((v) => v.images ?? []),
+      ].filter((s): s is string => !!s && /^https?:\/\//i.test(s)),
+    ),
+  ];
+}
+
+function useProductPhotos(p: Product) {
+  const [failed, setFailed] = useState<string[]>([]);
+  const images = productPhotos(p).filter((url) => !failed.includes(url));
+  return { images, fail: (url: string) => setFailed((prev) => [...prev, url]) };
+}
+
+function ProductThumbnail({ product }: { product: Product }) {
+  const {
+    images: [src],
+    fail,
+  } = useProductPhotos(product);
+  return src ? (
+    <img
+      key={src}
+      className="size-12 shrink-0 rounded-lg border object-cover"
+      alt=""
+      loading="lazy"
+      src={src}
+      referrerPolicy="no-referrer"
+      onError={() => fail(src)}
+    />
+  ) : (
+    <Package
+      aria-label="無商品圖片"
+      className="size-12 shrink-0 rounded-lg bg-slate-100 p-3 text-slate-400"
+    />
   );
 }
 
@@ -87,15 +118,7 @@ function ProductDetails({
   product: Product;
   close: () => void;
 }) {
-  const images = [
-    ...new Set(
-      [
-        p.avatar,
-        ...(p.images ?? []),
-        ...p.variants.flatMap((v) => v.images ?? []),
-      ].filter((s): s is string => !!s && /^https?:\/\//i.test(s)),
-    ),
-  ];
+  const { images, fail } = useProductPhotos(p);
   return (
     <Dialog
       open
@@ -126,6 +149,7 @@ function ProductDetails({
                   className="size-24 rounded-lg border object-contain"
                   alt={`商品圖片 ${i + 1}`}
                   src={url}
+                  onError={() => fail(url)}
                   loading="lazy"
                   referrerPolicy="no-referrer"
                 />
@@ -348,17 +372,7 @@ export function CategoryProductsPage() {
                           className="flex max-w-md items-center gap-3 text-left font-medium hover:text-sky-700"
                           onClick={() => select(p)}
                         >
-                          {photo(p) ? (
-                            <img
-                              className="size-12 shrink-0 rounded-lg border object-cover"
-                              alt=""
-                              loading="lazy"
-                              src={photo(p)}
-                              referrerPolicy="no-referrer"
-                            />
-                          ) : (
-                            <Package className="size-12 shrink-0 rounded-lg bg-slate-100 p-3 text-slate-400" />
-                          )}
+                          <ProductThumbnail product={p} />
                           <span className="min-w-32 whitespace-normal break-all">
                             {p.name}
                             <span className="block pt-1 text-xs font-normal text-slate-500">

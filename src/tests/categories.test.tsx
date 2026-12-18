@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -237,11 +238,13 @@ describe("分類商品", () => {
         status: "inactive",
         price: 30,
         availableStock: 5,
-        images: [],
+        avatar: "http://localhost:5000/shop-logo.png",
+        images: ["https://example.org/product.png"],
         variants: [
           {
             id: "v",
             sku: "TEA-30",
+            images: ["https://example.org/variant.png"],
             name: "小杯",
             price: 30,
             status: "active",
@@ -274,6 +277,24 @@ describe("分類商品", () => {
     );
     return { request, user: userEvent.setup() };
   }
+  it("displays product photos instead of shop avatars and skips broken images", async () => {
+    const { user } = mount("/categories/2/products");
+    const row = await screen.findByRole("row", { name: /綠茶/ });
+    const image = () => within(row).getByRole("presentation");
+    expect(image()).toHaveAttribute("src", "https://example.org/product.png");
+    fireEvent.error(image());
+    expect(image()).toHaveAttribute("src", "https://example.org/variant.png");
+    fireEvent.error(image());
+    expect(within(row).getByLabelText("無商品圖片")).toBeInTheDocument();
+    await user.click(button("查看詳情"));
+    const gallery = within(await screen.findByRole("dialog"));
+    expect(gallery.getAllByRole("img")).toHaveLength(2);
+    fireEvent.error(gallery.getByAltText("商品圖片 1"));
+    expect(gallery.getByRole("img")).toHaveAttribute(
+      "src",
+      "https://example.org/variant.png",
+    );
+  });
   it("opens the category, pages through products and inspects variants", async () => {
     const { request, user } = mount();
     const row = await screen.findByRole("row", { name: /查看飲料/ });
