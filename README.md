@@ -22,7 +22,7 @@ npm run dev
 本機 FE 連 VM：
 
 ```bash
-cd /Users/oscar/Desktop/my_code/drizzle/waterdrop-admin-client
+cd /Users/oscar/Desktop/my_code/waterdrop-project/waterdrop-admin-client
 npm ci
 npm run dev:dev
 # 或停止後改用 npm run dev:stg
@@ -49,11 +49,18 @@ API_PROXY_TARGET=http://localhost:4000
 
 - `/login`：呼叫 `POST /api/admin/account/admin-login`，成功後導向 `/dashboard`。
 - `/dashboard`：儀表板，內容暫時留白。
+- `/categories`：商品分類管理與 App 顯示排序。
 - `/support`：水滴客服，僅顯示用戶與平台的客服對話。
 - `/maintenance`：系統維護，支援本機與已啟用維護功能的開發環境。
 - `/consents`：目前生效版本、強制同意設定、分頁版本紀錄、草稿／已發布篩選、HTML 上傳、預覽與發布。
 
 Access token 僅存於記憶體；HTTP-only refresh Cookie 用於重新整理後還原登入與 access token 過期時續期。並行請求共用一次 refresh，登入身分改變時清除查詢快取。登出會呼叫後端撤銷 session。
+
+## 商品分類
+
+平台管理員可新增、重新命名、軟刪除或恢復分類。輸入曾刪除的名稱時，確認後會恢復原有商品關聯。新分類與恢復的分類排在最後。
+
+拖曳分類標籤，或點「⋯」選擇往前、往後或指定位置。鍵盤可用空白鍵拿起及放下、方向鍵移動、Esc 取消。完成後按「儲存排序」。App 下次取得清單時會依儲存順序顯示，「全部」固定在第一位。若其他管理員已改變清單，請重新載入再調整。
 
 ## 水滴客服
 

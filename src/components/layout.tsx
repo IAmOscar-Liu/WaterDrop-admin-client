@@ -3,6 +3,7 @@ import { SupportProvider, UnreadBadge } from "@/components/support/unread";
 import { useState } from "react";
 import { NavLink, Outlet, useLocation, Navigate } from "react-router-dom";
 import {
+  Tags,
   MessagesSquare,
   Wrench,
   LayoutDashboard,
@@ -41,6 +42,7 @@ function Sidebar({ close }: { close?: () => void }) {
           {[
             { to: "/dashboard", label: "儀表板", icon: LayoutDashboard },
             { to: "/consents", label: "用戶同意書管理", icon: FileCheck2 },
+            { to: "/categories", label: "商品分類", icon: Tags },
             { to: "/support", label: "水滴客服", icon: MessagesSquare },
             { to: "/maintenance", label: "系統維護", icon: Wrench },
           ].map(({ to, label, icon: Icon }) => (
@@ -79,14 +81,17 @@ export function ProtectedLayout() {
       </div>
     );
   if (!user || user.role !== "admin") return <Navigate to="/login" replace />;
-  const title =
-    location.pathname === "/support"
-      ? "水滴客服"
-      : location.pathname === "/maintenance"
-        ? "系統維護"
-        : location.pathname.startsWith("/consents")
-          ? "用戶同意書管理"
-          : "儀表板";
+  const title = location.pathname.startsWith("/categories/")
+    ? "分類商品"
+    : location.pathname === "/categories"
+      ? "商品分類"
+      : location.pathname === "/support"
+        ? "水滴客服"
+        : location.pathname === "/maintenance"
+          ? "系統維護"
+          : location.pathname.startsWith("/consents")
+            ? "用戶同意書管理"
+            : "儀表板";
   return (
     <SupportProvider>
       <div className="min-h-screen bg-[#f6f7f9]">
