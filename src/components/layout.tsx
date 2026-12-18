@@ -1,6 +1,9 @@
+import { SupportProvider, UnreadBadge } from "@/components/support/unread";
 import { useState } from "react";
 import { NavLink, Outlet, useLocation, Navigate } from "react-router-dom";
 import {
+  MessagesSquare,
+  Wrench,
   LayoutDashboard,
   FileCheck2,
   LogOut,
@@ -43,6 +46,8 @@ function Sidebar({ close }: { close?: () => void }) {
           {[
             { to: "/dashboard", label: "儀表板", icon: LayoutDashboard },
             { to: "/consents", label: "用戶同意書管理", icon: FileCheck2 },
+            { to: "/support", label: "水滴客服", icon: MessagesSquare },
+            { to: "/maintenance", label: "系統維護", icon: Wrench },
           ].map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
@@ -54,6 +59,7 @@ function Sidebar({ close }: { close?: () => void }) {
             >
               <Icon className="size-[18px]" />
               {label}
+              {to === "/support" && <UnreadBadge className="ml-auto" />}
             </NavLink>
           ))}
         </nav>
@@ -78,95 +84,107 @@ export function ProtectedLayout() {
       </div>
     );
   if (!user || user.role !== "admin") return <Navigate to="/login" replace />;
-  const title = location.pathname.startsWith("/consents")
-    ? "用戶同意書管理"
-    : "儀表板";
+  const title =
+    location.pathname === "/support"
+      ? "水滴客服"
+      : location.pathname === "/maintenance"
+        ? "系統維護"
+        : location.pathname.startsWith("/consents")
+          ? "用戶同意書管理"
+          : "儀表板";
   return (
-    <div className="min-h-screen bg-[#f6f7f9]">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] border-r border-slate-200 md:block">
-        <Sidebar />
-      </aside>
-      <Dialog open={mobileOpen} onOpenChange={setMobileOpen}>
-        <DialogContent className="fixed inset-y-0 left-0 right-auto top-0 h-dvh w-[270px] max-w-[85vw] translate-x-0 translate-y-0 rounded-none p-0">
-          <DialogTitle className="sr-only">導覽選單</DialogTitle>
-          <DialogDescription className="sr-only">
-            選擇平台管理頁面
-          </DialogDescription>
-          <Sidebar close={() => setMobileOpen(false)} />
-        </DialogContent>
-      </Dialog>
-      <div className="md:ml-[248px]">
-        <header className="sticky top-0 z-20 flex h-[76px] items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-5 backdrop-blur md:px-9">
-          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="md:hidden"
-              aria-label="開啟選單"
-              onClick={() => setMobileOpen(true)}
-            >
-              <Menu />
-            </Button>
-            <PanelLeft className="hidden size-[18px] text-slate-400 md:block" />
-            <span className="hidden h-4 w-px bg-slate-200 md:block" />
-            <span className="hidden text-sm text-slate-500 sm:inline">
-              平台管理
-            </span>
-            <span className="hidden text-slate-300 sm:inline">/</span>
-            <span className="truncate text-sm font-medium">{title}</span>
-          </div>
-          <div className="flex shrink-0 items-center gap-3 md:gap-5">
-            <Badge
-              variant="outline"
-              className="hidden rounded-md bg-slate-50 px-2.5 py-1 text-xs text-slate-500 sm:inline-flex"
-            >
-              {environmentName}
-            </Badge>
-            <div className="flex items-center gap-2.5">
-              <div className="grid size-9 place-items-center rounded-full bg-blue-50 text-sm font-semibold text-blue-800">
-                {(user.name || user.email).slice(0, 1).toUpperCase()}
-              </div>
-              <div className="hidden sm:block">
-                <p className="text-sm font-medium leading-5">
-                  {user.name || user.email}
-                </p>
-                <p className="text-xs leading-5 text-slate-500">平台管理員</p>
-              </div>
-            </div>
-            <div className="h-7 w-px bg-slate-200" />
-            <Button
-              variant="ghost"
-              className="gap-2 text-slate-500"
-              disabled={signingOut}
-              onClick={async () => {
-                setSigningOut(true);
-                setError("");
-                try {
-                  await logout();
-                } catch (failure) {
-                  setError(errorMessage(failure));
-                } finally {
-                  setSigningOut(false);
-                }
-              }}
-            >
-              <LogOut className="size-4" />
-              <span className="hidden lg:inline">
-                {signingOut ? "登出中" : "登出"}
+    <SupportProvider>
+      <div className="min-h-screen bg-[#f6f7f9]">
+        <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] border-r border-slate-200 md:block">
+          <Sidebar />
+        </aside>
+        <Dialog open={mobileOpen} onOpenChange={setMobileOpen}>
+          <DialogContent className="fixed inset-y-0 left-0 right-auto top-0 h-dvh w-[270px] max-w-[85vw] translate-x-0 translate-y-0 rounded-none p-0">
+            <DialogTitle className="sr-only">導覽選單</DialogTitle>
+            <DialogDescription className="sr-only">
+              選擇平台管理頁面
+            </DialogDescription>
+            <Sidebar close={() => setMobileOpen(false)} />
+          </DialogContent>
+        </Dialog>
+        <div className="md:ml-[248px]">
+          <header className="sticky top-0 z-20 flex h-[76px] items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-5 backdrop-blur md:px-9">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="relative md:hidden"
+                aria-label="開啟選單"
+                onClick={() => setMobileOpen(true)}
+              >
+                <Menu />
+                <UnreadBadge className="absolute -right-2 -top-2" />
+              </Button>
+              <PanelLeft className="hidden size-[18px] text-slate-400 md:block" />
+              <span className="hidden h-4 w-px bg-slate-200 md:block" />
+              <span className="hidden text-sm text-slate-500 sm:inline">
+                平台管理
               </span>
-              <span className="sr-only lg:hidden">登出</span>
-            </Button>
-          </div>
-        </header>
-        <main className="mx-auto max-w-[1500px] px-5 py-8 md:px-9 md:py-9">
-          {error && (
-            <div className="mb-5">
-              <Feedback error message={error} onDismiss={() => setError("")} />
+              <span className="hidden text-slate-300 sm:inline">/</span>
+              <span className="truncate text-sm font-medium">{title}</span>
             </div>
-          )}
-          <Outlet />
-        </main>
+            <div className="flex shrink-0 items-center gap-3 md:gap-5">
+              <Badge
+                variant="outline"
+                className="hidden rounded-md bg-slate-50 px-2.5 py-1 text-xs text-slate-500 sm:inline-flex"
+              >
+                {environmentName}
+              </Badge>
+              <div className="flex items-center gap-2.5">
+                <div className="grid size-9 place-items-center rounded-full bg-blue-50 text-sm font-semibold text-blue-800">
+                  {(user.name || user.email).slice(0, 1).toUpperCase()}
+                </div>
+                <div className="hidden sm:block">
+                  <p className="text-sm font-medium leading-5">
+                    {user.name || user.email}
+                  </p>
+                  <p className="text-xs leading-5 text-slate-500">平台管理員</p>
+                </div>
+              </div>
+              <div className="h-7 w-px bg-slate-200" />
+              <Button
+                variant="ghost"
+                className="gap-2 text-slate-500"
+                disabled={signingOut}
+                onClick={async () => {
+                  setSigningOut(true);
+                  setError("");
+                  try {
+                    await logout();
+                  } catch (failure) {
+                    setError(errorMessage(failure));
+                  } finally {
+                    setSigningOut(false);
+                  }
+                }}
+              >
+                <LogOut className="size-4" />
+                <span className="hidden lg:inline">
+                  {signingOut ? "登出中" : "登出"}
+                </span>
+                <span className="sr-only lg:hidden">登出</span>
+              </Button>
+            </div>
+          </header>
+          <main className="mx-auto max-w-[1500px] px-5 py-8 md:px-9 md:py-9">
+            {error && (
+              <div className="mb-5">
+                <Feedback
+                  error
+                  message={error}
+                  onDismiss={() => setError("")}
+                />
+              </div>
+            )}
+            <Outlet />
+          </main>
+        </div>
       </div>
-    </div>
+    </SupportProvider>
   );
 }

@@ -7,6 +7,10 @@ import type {
 } from "./types";
 
 const messages: Record<string, string> = {
+  CHAT_MESSAGE_WINDOW_EXPIRED: "已超過可編輯或刪除的時間。",
+  CHAT_MESSAGE_NOT_OWNER: "只能修改自己傳送的訊息。",
+  CHAT_MESSAGE_VERSION_CONFLICT: "訊息已更新，請重新選取。",
+  CHAT_MESSAGE_DELETED: "此訊息已刪除。",
   ADMIN_ROLE_REQUIRED: "此後台僅限平台管理員登入。",
   CONSENT_POLICY_CHANGED: "政策已由其他管理員更新，請重新載入後再確認操作。",
   CONSENT_VERSION_EXISTS: "此版本編號已存在，請使用新的版本編號。",
@@ -81,7 +85,8 @@ export class ApiClient {
   ): Promise<T> {
     const epoch = this.epoch;
     const headers = new Headers(options.headers);
-    headers.set("Accept", text ? "text/html" : "application/json");
+    const stream = headers.get("Accept") === "text/event-stream";
+    if (!stream) headers.set("Accept", text ? "text/html" : "application/json");
     if (
       options.body &&
       !(options.body instanceof FormData) &&
@@ -113,6 +118,7 @@ export class ApiClient {
       if (response.status === 401 && auth) this.onExpired?.();
       throw await this.failure(response);
     }
+    if (stream) return response as T;
     if (text) return (await response.text()) as T;
     const body = await response.json();
     if (body.success !== true)

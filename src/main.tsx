@@ -7,6 +7,8 @@ import { AuthProvider } from "@/auth/auth";
 import { ProtectedLayout } from "@/components/layout";
 import { LoginPage } from "@/pages/login";
 import { DashboardPage } from "@/pages/dashboard";
+import { SupportPage } from "@/pages/support";
+import { MaintenancePage } from "@/pages/maintenance";
 import { ConsentPage } from "@/pages/consents";
 import "./index.css";
 
@@ -19,6 +21,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="/login" element={<LoginPage />} />
             <Route element={<ProtectedLayout />}>
               <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/support" element={<SupportPage />} />
+              <Route path="/maintenance" element={<MaintenancePage />} />
               <Route path="/consents" element={<ConsentPage />} />
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />

@@ -1,5 +1,7 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { api } from "@/lib/api";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { useAuth } from "@/auth/auth";
@@ -57,7 +59,14 @@ describe("admin navigation", () => {
     expect(login).toHaveBeenCalledWith("admin@example.test", "Password123!");
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
-  it("shows only the two requested sidebar pages for an admin", () => {
+  it("shows the management pages for a platform admin", async () => {
+    const client = new QueryClient();
+    const request = vi
+      .spyOn(api, "request")
+      .mockImplementation(async (path) => {
+        if (path.endsWith("/events")) throw Error("offline");
+        return { totalUnread: 105 };
+      });
     vi.mocked(useAuth).mockReturnValue({
       ready: true,
       user: {
@@ -71,21 +80,33 @@ describe("admin navigation", () => {
       logout,
     });
     render(
-      <MemoryRouter initialEntries={["/dashboard"]}>
-        <Routes>
-          <Route element={<ProtectedLayout />}>
-            <Route path="/dashboard" element={<DashboardPage />} />
-          </Route>
-        </Routes>
-      </MemoryRouter>,
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/dashboard"]}>
+          <Routes>
+            <Route element={<ProtectedLayout />}>
+              <Route path="/dashboard" element={<DashboardPage />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
     expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(
-      ["儀表板", "用戶同意書管理"],
+      ["儀表板", "用戶同意書管理", "水滴客服", "系統維護"],
     );
     expect(screen.getByRole("link", { name: "儀表板" })).toHaveAttribute(
       "aria-current",
       "page",
     );
+    const badge = await screen.findAllByLabelText("105 則未讀訊息");
+    expect(badge).toHaveLength(2);
+    expect(badge[0]).toHaveTextContent("99+");
+    expect(request).toHaveBeenCalledWith(
+      "/api/admin/chatroom/sync/support-unread",
+      expect.anything(),
+    );
+    client.setQueryData(["support", "unread"], { totalUnread: 0 });
+    await waitFor(() => expect(screen.queryAllByText("99+")).toHaveLength(0));
+    request.mockRestore();
   });
   it("blocks a seller at the protected layout as well as at the API", () => {
     vi.mocked(useAuth).mockReturnValue({
