@@ -67,7 +67,9 @@ const taipei = (ms: number) =>
   new Date(ms + 480 * minute).toISOString().slice(0, 16);
 const display = (date: string | null) =>
   date ? taipei(Date.parse(date)).replace("T", " ") : "—";
-const iso = (date: string) => date + "+08:00";
+// datetime-local omits zero seconds. The dev API requires RFC 3339 seconds.
+const iso = (date: string) =>
+  (date.length === 16 ? date + ":00" : date) + "+08:00";
 
 export function MaintenancePage() {
   const query = useQuery({

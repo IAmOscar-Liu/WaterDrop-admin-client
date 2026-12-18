@@ -45,14 +45,32 @@ describe("系統維護", () => {
           body: JSON.stringify({
             action: "schedule",
             revision: "original",
-            estimatedEndAt: "2026-12-19T00:45+08:00",
-            startsAt: "2026-12-19T00:15+08:00",
+            estimatedEndAt: "2026-12-19T00:45:00+08:00",
+            startsAt: "2026-12-19T00:15:00+08:00",
             notify,
           }),
         }),
       );
     },
   );
+  it.each([
+    ["立即維護", "start", "2026-12-18T23:45:00+08:00"],
+    ["延長維護", "extend", "2026-12-19T00:30:00+08:00"],
+  ])("includes seconds for %s", async (label, action, estimatedEndAt) => {
+    const { user, request } = setup(
+      action === "extend"
+        ? { state: "active", estimatedEndAt: "2026-12-18T16:00:00Z" }
+        : {},
+    );
+    await user.click(await screen.findByRole("button", { name: label }));
+    await user.click(screen.getByRole("button", { name: /^確認/ }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith("/api/admin/maintenance", {
+        method: "POST",
+        body: JSON.stringify({ action, revision: "original", estimatedEndAt }),
+      }),
+    );
+  });
   it("does not start when the confirmation is dismissed", async () => {
     const { user, request } = setup();
     await user.click(await screen.findByRole("button", { name: "立即維護" }));
