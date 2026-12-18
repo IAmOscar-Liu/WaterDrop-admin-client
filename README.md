@@ -1,6 +1,6 @@
 # waterdrop-admin-client
 
-水滴平台管理後台。使用 Vite、React、TypeScript、Tailwind CSS、shadcn/ui 與 TanStack Query。介面採繁體中文，沿用地平線 HORIZON 標誌。
+水鏡管理後台。使用 Vite、React、TypeScript、Tailwind CSS、shadcn/ui 與 TanStack Query。介面採繁體中文，使用水鏡 NEXFLO 標誌。
 
 ## 本機開發
 
@@ -170,4 +170,4 @@ npm run pm2:dev
 
 ## 品牌來源
 
-`public/brand/logo.png` 與 `public/brand/mark.png` 沿用 chunwei 地平線專案的原始素材，來源為 VM 上 `/home/waterdrop-stg/water_back-main/public/`。僅複製素材，未更動遠端專案或部署。
+`public/brand/nexflo.svg` 為瀏覽器分頁圖示，登入頁及側欄使用 `src/components/brand.tsx`。

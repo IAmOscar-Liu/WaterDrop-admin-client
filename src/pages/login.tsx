@@ -1,3 +1,4 @@
+import { Brand } from "@/components/brand";
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import {
@@ -34,17 +35,11 @@ export function LoginPage() {
     <div className="grid min-h-dvh bg-white lg:grid-cols-[1.05fr_1fr]">
       <section className="relative hidden overflow-hidden bg-[#16233d] p-14 text-white lg:flex lg:flex-col xl:p-20">
         <div className="relative z-10 w-fit rounded-xl bg-white px-6 py-4">
-          <img
-            src="/brand/logo.png"
-            width="200"
-            height="69"
-            alt="地平線 HORIZON"
-            className="h-auto w-[200px]"
-          />
+          <Brand />
         </div>
         <div className="relative z-10 my-auto py-20">
           <p className="mb-7 text-sm font-medium tracking-[0.25em] text-blue-200">
-            WATERDROP ADMIN
+            NEXFLO ADMIN
           </p>
           <h1 className="text-[44px] font-semibold leading-[1.45] tracking-wide xl:text-[50px]">
             讓每一次同意，
@@ -85,13 +80,7 @@ export function LoginPage() {
       </section>
       <section className="flex min-h-dvh flex-col px-6 py-8 sm:px-12 lg:px-16">
         <div className="flex items-center justify-between">
-          <img
-            src="/brand/logo.png"
-            width="150"
-            height="51"
-            alt="地平線 HORIZON"
-            className="w-[150px] lg:invisible"
-          />
+          <Brand className="lg:invisible" />
           <span className="rounded-md border border-slate-200 px-3 py-1.5 text-xs text-slate-500">
             {environmentName}
           </span>
@@ -104,7 +93,7 @@ export function LoginPage() {
             管理員登入
           </h2>
           <p className="mb-9 mt-3 text-sm leading-6 text-slate-500">
-            歡迎回來，請登入水滴平台管理後台。
+            歡迎回來，請登入水鏡管理後台。
           </p>
           <form
             className="space-y-6"
@@ -186,7 +175,7 @@ export function LoginPage() {
           </div>
         </div>
         <p className="text-center text-xs tracking-wide text-slate-400">
-          水滴平台管理後台
+          水鏡管理後台
         </p>
       </section>
     </div>

@@ -1,3 +1,4 @@
+import { Brand } from "@/components/brand";
 import { SupportProvider, UnreadBadge } from "@/components/support/unread";
 import { useState } from "react";
 import { NavLink, Outlet, useLocation, Navigate } from "react-router-dom";
@@ -30,13 +31,7 @@ function Sidebar({ close }: { close?: () => void }) {
   return (
     <div className="flex h-full flex-col bg-white">
       <div className="border-b border-slate-100 px-7 pb-6 pt-8">
-        <img
-          src="/brand/logo.png"
-          width="170"
-          height="58"
-          alt="地平線 HORIZON"
-          className="h-auto w-[170px]"
-        />
+        <Brand />
       </div>
       <div className="px-4 pt-8">
         <p className="mb-3 px-3 text-xs font-semibold tracking-[0.15em] text-slate-400">

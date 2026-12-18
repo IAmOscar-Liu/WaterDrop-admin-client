@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72">
+  <defs>
+    <linearGradient id="frame" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#0b2540"/>
+      <stop offset=".54" stop-color="#196d9d"/>
+      <stop offset="1" stop-color="#07d4ec"/>
+    </linearGradient>
+    <linearGradient id="wave">
+      <stop stop-color="#162f4c"/>
+      <stop offset=".6" stop-color="#098bc1"/>
+      <stop offset="1" stop-color="#00d9ed"/>
+    </linearGradient>
+    <clipPath id="split">
+      <path d="M0 0H72V18C51 57 32 9 0 49Z M0 57C31 14 51 64 72 28V72H0Z"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#split)">
+    <path fill="#fff" d="M13 17H26V10Q26 3 33 3H53Q60 3 60 10V47Q60 55 52 55H46V61Q46 69 38 69H19Q12 69 12 62Z"/>
+    <path fill="#b8ebf6" d="M26 54V30L50 4H60V48Q60 55 52 55ZM12 64V44L46 18V39L17 69Z"/>
+    <path fill="none" stroke="url(#frame)" stroke-width="4.8" d="M26 11Q26 3.5 33 3.5H53Q60.5 3.5 60.5 11V46Q60.5 54 53 54H33Q26 54 26 46Z M11.5 26Q11.5 18 19 18H39Q46 18 46 26V61Q46 68.5 39 68.5H19Q11.5 68.5 11.5 61Z"/>
+  </g>
+  <path fill="url(#wave)" d="M9 49C29 13 47 57 63 30V34C46 62 28 20 9 57Z"/>
+</svg>
