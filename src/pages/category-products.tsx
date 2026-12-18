@@ -1,3 +1,4 @@
+import { ProductGallery } from "@/components/product-gallery";
 import { SortHead, type Sort } from "@/components/sort-head";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -135,28 +136,7 @@ function ProductDetails({
           <br />
           賣家 ID　{p.sellerId}
         </DialogDescription>
-        {!!images.length && (
-          <div className="flex gap-2 overflow-x-auto">
-            {images.map((url, i) => (
-              <a
-                key={url}
-                href={url}
-                target="_blank"
-                rel="noreferrer"
-                className="shrink-0"
-              >
-                <img
-                  className="size-24 rounded-lg border object-contain"
-                  alt={`商品圖片 ${i + 1}`}
-                  src={url}
-                  onError={() => fail(url)}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                />
-              </a>
-            ))}
-          </div>
-        )}
+        {!!images.length && <ProductGallery images={images} fail={fail} />}
         <p className="whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">
           {p.description}
         </p>

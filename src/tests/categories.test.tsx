@@ -277,6 +277,27 @@ describe("分類商品", () => {
     );
     return { request, user: userEvent.setup() };
   }
+  it("opens the selected photo in place and returns to details on Escape", async () => {
+    const { user } = mount("/categories/2/products");
+    await user.click(await screen.findByText("查看詳情"));
+    const thumb = button("商品圖片 2");
+    await user.click(thumb);
+    const viewer = within(
+      await screen.findByRole("dialog", { name: "商品圖片預覽" }),
+    );
+    expect(viewer.getByRole("button", { name: "下一張" })).toBeDisabled();
+    await user.click(viewer.getByRole("button", { name: "上一張" }));
+    await waitFor(() =>
+      expect(viewer.getByRole("button", { name: "上一張" })).toBeDisabled(),
+    );
+    expect(viewer.getByRole("button", { name: "放大" })).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(thumb).toHaveFocus());
+    await user.click(thumb);
+    await user.click(button("關閉圖片預覽"));
+    await waitFor(() => expect(thumb).toHaveFocus());
+    expect(screen.getByText("TEA-30")).toBeVisible();
+  });
   it("displays product photos instead of shop avatars and skips broken images", async () => {
     const { user } = mount("/categories/2/products");
     const row = await screen.findByRole("row", { name: /綠茶/ });
