@@ -4,6 +4,7 @@ import {
   FileText,
   Upload,
   Eye,
+  Download,
   CircleCheck,
   ShieldCheck,
   ShieldOff,
@@ -97,6 +98,44 @@ export function ConsentPage() {
   const [action, setAction] = useState<Action | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const download = useMutation({
+    mutationFn: async (version: ConsentVersion) => {
+      const html = await consentApi.preview(version.id);
+      const url = URL.createObjectURL(
+        new Blob([html], { type: "text/html;charset=utf-8" }),
+      );
+      const link = document.createElement("a");
+      try {
+        link.href = url;
+        link.download = `user-consent-${version.version.replace(/[^a-zA-Z0-9._-]/g, "_")}.html`;
+        document.body.append(link);
+        link.click();
+      } finally {
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    },
+    onError: (error) =>
+      setNotice({ message: "下載失敗，" + errorMessage(error), error: true }),
+  });
+  function downloadButton(version: ConsentVersion, active = false) {
+    const loading = download.isPending && download.variables.id === version.id;
+    return (
+      <Button
+        variant={active ? "outline" : "ghost"}
+        className={active ? "h-9 gap-2" : "text-slate-600"}
+        disabled={download.isPending}
+        aria-busy={loading}
+        onClick={() => download.mutate(version)}
+      >
+        {loading ? <LoaderCircle className="animate-spin" /> : <Download />}
+        下載
+        <span className="sr-only">
+          {active ? "目前生效版本" : "版本"} {version.version}
+        </span>
+      </Button>
+    );
+  }
   const policy = useQuery({
     queryKey: ["consent", "policy"],
     queryFn: ({ signal }) => consentApi.policy(signal),
@@ -209,14 +248,18 @@ export function ConsentPage() {
               </div>
             </div>
             {current && (
-              <Button
-                variant="outline"
-                className="h-9 gap-2"
-                onClick={() => setPreview(current)}
-              >
-                <Eye />
-                預覽內容
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                {" "}
+                <Button
+                  variant="outline"
+                  className="h-9 gap-2"
+                  onClick={() => setPreview(current)}
+                >
+                  <Eye />
+                  預覽內容
+                </Button>
+                {downloadButton(current, true)}
+              </div>
             )}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-5 border-t border-slate-100 bg-slate-50/70 px-6 py-5 md:px-7">
@@ -398,6 +441,7 @@ export function ConsentPage() {
                             版本 {version.version}
                           </span>
                         </Button>
+                        {downloadButton(version)}
                         {!version.publishedAt && (
                           <Button
                             variant="outline"

@@ -65,6 +65,41 @@ beforeEach(() => {
   );
 });
 describe("consent management", () => {
+  it("downloads the active consent and selected draft as versioned HTML", async () => {
+    const createObjectURL = vi.fn(() => "blob:test");
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static createObjectURL = createObjectURL;
+        static revokeObjectURL = vi.fn();
+      },
+    );
+    const names: string[] = [];
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        names.push(this.download);
+      });
+    try {
+      const user = mount();
+      for (const [label, version] of [
+        ["下載目前生效版本 v1", current],
+        ["下載版本 v2", draft],
+      ] as const) {
+        await user.click(await screen.findByRole("button", { name: label }));
+        await waitFor(() =>
+          expect(names).toContain(`user-consent-${version.version}.html`),
+        );
+        expect(consentApi.preview).toHaveBeenLastCalledWith(version.id);
+        expect(createObjectURL).toHaveBeenCalledWith(
+          expect.objectContaining({ type: "text/html;charset=utf-8" }),
+        );
+      }
+    } finally {
+      click.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
   it("previews authenticated HTML in a sandbox without script permission", async () => {
     const user = mount();
     await user.click(
