@@ -1,0 +1,395 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CircleCheck, RefreshCw, Search } from "lucide-react";
+import { api, ApiError } from "@/lib/api";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { ErrorPanel, Loading } from "@/components/feedback";
+
+const endpoint = "/api/admin/payment-exceptions";
+type Case = {
+  id: string;
+  orderId: string;
+  attemptId: string;
+  buyer: string | null;
+  method: "Credit" | "ATM";
+  source: "query" | "callback";
+  orderStatus: "expired" | "canceled";
+  tradeNo: string;
+  merchantTradeNo: string;
+  amount: number;
+  detectedAt: string;
+  resolvedAt: string | null;
+  resolution: string | null;
+};
+type Result = { items: Case[]; total: number; pageSize: number };
+const tabs = { open: "待處理", resolved: "已結案", all: "全部" };
+const date = new Intl.DateTimeFormat("zh-TW", {
+  timeZone: "Asia/Taipei",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+const time = (s: string) => date.format(new Date(s));
+const money = (n: number) => "NT$ " + n.toLocaleString("zh-TW");
+const reason = (row: Case) =>
+  row.orderStatus === "expired" ? "訂單已逾期" : "訂單已取消";
+const method = (row: Case) => (row.method === "ATM" ? "ATM" : "信用卡");
+const field =
+  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-2 focus:outline-slate-500";
+
+function Review({
+  row,
+  close,
+  done,
+}: {
+  row: Case;
+  close: () => void;
+  done: () => void;
+}) {
+  const [outcome, setOutcome] = useState("");
+  const [notes, setNotes] = useState("");
+  const cache = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: () =>
+      api.request(endpoint + "/" + row.id + "/resolve", {
+        method: "POST",
+        body: JSON.stringify({ outcome, notes: notes.trim() }),
+      }),
+    onSuccess: () => {
+      done();
+      void cache.invalidateQueries({ queryKey: [endpoint] });
+    },
+    onError: () => {
+      void cache.invalidateQueries({ queryKey: [endpoint] });
+    },
+    retry: false,
+  });
+  const conflict =
+    mutation.error instanceof ApiError && mutation.error.status === 409;
+  const details = [
+    ["買家", row.buyer || "未提供"],
+    ["訂單狀態", reason(row)],
+    ["偵測時間", time(row.detectedAt)],
+    ["偵測來源", row.source === "query" ? "系統查詢" : "綠界回呼"],
+    ["訂單 ID", row.orderId],
+    ["特店交易編號", row.merchantTradeNo],
+    ["綠界交易編號", row.tradeNo],
+    ["付款嘗試 ID", row.attemptId],
+    ["異常紀錄 ID", row.id],
+  ];
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !mutation.isPending) close();
+      }}
+    >
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>
+            {row.resolvedAt ? "結案紀錄" : "核對付款異常"}
+          </DialogTitle>
+          <DialogDescription>
+            {method(row)} · {money(row.amount)} · 台灣時間
+          </DialogDescription>
+        </DialogHeader>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl bg-slate-50 p-4 text-sm">
+          {details.map(([key, value]) => (
+            <div key={key} className="contents">
+              <dt className="text-slate-500">{key}</dt>
+              <dd className="break-all select-all">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {row.resolvedAt ? (
+          <section>
+            <h3 className="text-sm font-semibold">
+              已於 {time(row.resolvedAt)} 結案
+            </h3>
+            <p className="mt-2 whitespace-pre-wrap break-words text-sm">
+              {row.resolution}
+            </p>
+          </section>
+        ) : (
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (outcome && notes.trim() && !mutation.isPending && !conflict)
+                mutation.mutate();
+            }}
+          >
+            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+              請先完成款項核對與後續處理。結案只會儲存紀錄，不會退款、出貨或重啟訂單。儲存後無法修改。
+            </p>
+            <label className="block text-sm font-medium">
+              處理結果
+              <select
+                required
+                className={field + " mt-1"}
+                value={outcome}
+                onChange={(e) => setOutcome(e.target.value)}
+              >
+                <option value="">請選擇</option>
+                <option value="refunded">已退款</option>
+                <option value="fulfilled">已人工履約</option>
+                <option value="other">其他</option>
+              </select>
+            </label>
+            <label className="block text-sm font-medium">
+              處理備註
+              <textarea
+                className={field + " mt-1"}
+                rows={3}
+                maxLength={1000}
+                required
+                placeholder="填寫處理經過或退款單號，請勿輸入卡號或帳戶資料"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            </label>
+            {mutation.isError && (
+              <p role="alert" className="text-sm text-red-700">
+                {conflict
+                  ? "此筆異常已結案，請關閉視窗查看最新紀錄。"
+                  : "無法確認結案結果，請重新整理後再核對。"}
+              </p>
+            )}
+            <DialogFooter>
+              <Button
+                variant="outline"
+                type="button"
+                disabled={mutation.isPending}
+                onClick={close}
+              >
+                取消
+              </Button>
+              <Button
+                type="submit"
+                disabled={
+                  !outcome || !notes.trim() || mutation.isPending || conflict
+                }
+              >
+                {mutation.isPending ? "儲存中…" : "確認結案"}
+              </Button>
+            </DialogFooter>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function PaymentExceptionsPage() {
+  const [status, setStatus] = useState<keyof typeof tabs>("open");
+  const [input, setInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<Case | null>(null);
+  const [message, setMessage] = useState("");
+  const params = new URLSearchParams({ status, page: String(page), search });
+  const query = useQuery({
+    queryKey: [endpoint, status, page, search],
+    queryFn: ({ signal }) =>
+      api.request<Result>(endpoint + "?" + params, { signal }),
+  });
+  const { data } = query;
+  return (
+    <div className="space-y-5">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-semibold text-slate-900">
+            關單後收到付款
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            訂單取消或逾期後，綠界才確認付款成功。請逐筆核對款項並記錄處理結果。
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          disabled={query.isFetching}
+          onClick={() => void query.refetch()}
+        >
+          <RefreshCw className={query.isFetching ? "animate-spin" : ""} />
+          重新整理
+        </Button>
+      </div>
+      {message && (
+        <p
+          role="status"
+          className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800"
+        >
+          {message}
+        </p>
+      )}
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
+          <div className="flex gap-1 rounded-lg bg-slate-100 p-1">
+            {(Object.keys(tabs) as (keyof typeof tabs)[]).map((key) => (
+              <Button
+                key={key}
+                variant={status === key ? "default" : "ghost"}
+                aria-pressed={status === key}
+                onClick={() => {
+                  setStatus(key);
+                  setPage(1);
+                  setMessage("");
+                }}
+              >
+                {tabs[key]}
+              </Button>
+            ))}
+          </div>
+          <form
+            className="flex w-full gap-2 sm:w-96"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setSearch(input.trim());
+              setPage(1);
+              setMessage("");
+            }}
+          >
+            <input
+              type="search"
+              aria-label="搜尋訂單或交易編號"
+              placeholder="訂單 ID、特店或綠界交易編號"
+              className={field}
+              maxLength={100}
+              value={input}
+              onChange={(e) => {
+                setInput(e.target.value);
+                if (!e.target.value) {
+                  setSearch("");
+                  setPage(1);
+                }
+              }}
+            />
+            <Button type="submit" variant="outline" className="h-auto">
+              <Search />
+              搜尋
+            </Button>
+          </form>
+        </div>
+        {query.isPending ? (
+          <Loading label="正在查詢付款異常" />
+        ) : query.isError ? (
+          <ErrorPanel
+            error={query.error}
+            onRetry={() => void query.refetch()}
+          />
+        ) : (
+          data && (
+            <>
+              {!data.items.length ? (
+                <div className="grid justify-items-center gap-2 py-16 text-slate-500">
+                  {search ? <Search /> : <CircleCheck />}
+                  <p>
+                    {search
+                      ? "查無符合的付款異常"
+                      : page > 1
+                        ? "此頁已無紀錄"
+                        : status === "open"
+                          ? "目前沒有待處理的付款異常"
+                          : "目前沒有紀錄"}
+                  </p>
+                </div>
+              ) : (
+                <ul className="divide-y divide-slate-100">
+                  {data.items.map((row) => (
+                    <li
+                      key={row.id}
+                      className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 text-sm"
+                    >
+                      <div className="min-w-0 flex-1 basis-56">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={
+                              row.resolvedAt
+                                ? "rounded bg-emerald-50 px-2 py-1 text-xs text-emerald-800"
+                                : "rounded bg-amber-50 px-2 py-1 text-xs text-amber-800"
+                            }
+                          >
+                            {row.resolvedAt ? "已結案" : "待處理"}
+                          </span>
+                          <strong className="break-all">
+                            {row.buyer || "未提供姓名"}
+                          </strong>
+                          <span>{reason(row)}</span>
+                        </div>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {time(row.detectedAt)} 偵測 ·{" "}
+                          {row.source === "query" ? "系統查詢" : "綠界回呼"}
+                        </p>
+                      </div>
+                      <div className="grow basis-56 break-all text-slate-600">
+                        <p>特店 {row.merchantTradeNo}</p>
+                        <p>綠界 {row.tradeNo}</p>
+                      </div>
+                      <div className="text-right">
+                        <strong className="tabular-nums">
+                          {money(row.amount)}
+                        </strong>
+                        <p className="text-xs text-slate-500">{method(row)}</p>
+                      </div>
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setSelected(row);
+                          setMessage("");
+                        }}
+                      >
+                        {row.resolvedAt ? "查看紀錄" : "核對款項"}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <footer className="flex items-center justify-between border-t border-slate-100 p-4 text-sm text-slate-500">
+                共 {data.total} 筆 · 第 {page} 頁
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    disabled={page === 1}
+                    onClick={() => setPage(page - 1)}
+                  >
+                    上一頁
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={page * data.pageSize >= data.total}
+                    onClick={() => setPage(page + 1)}
+                  >
+                    下一頁
+                  </Button>
+                </div>
+              </footer>
+            </>
+          )
+        )}
+      </section>
+      {selected && (
+        <Review
+          row={selected}
+          close={() => setSelected(null)}
+          done={() => {
+            setSelected(null);
+            setMessage("已儲存結案紀錄。");
+            if (status === "open" && page > 1 && data?.items.length === 1)
+              setPage(page - 1);
+          }}
+        />
+      )}
+    </div>
+  );
+}

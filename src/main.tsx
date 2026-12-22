@@ -1,3 +1,4 @@
+import { PaymentExceptionsPage } from "@/pages/payment-exceptions";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import {
@@ -38,6 +39,7 @@ const router = createBrowserRouter(
           })}
         />
         <Route path="/support" element={<SupportPage />} />
+        <Route path="/payment-exceptions" element={<PaymentExceptionsPage />} />
         <Route path="/maintenance" element={<MaintenancePage />} />
         <Route path="/consents" element={<ConsentPage />} />
         <Route path="/" element={<Navigate to="/dashboard" replace />} />

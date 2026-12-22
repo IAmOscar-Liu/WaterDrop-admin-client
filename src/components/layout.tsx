@@ -6,6 +6,7 @@ import {
   Tags,
   MessagesSquare,
   Wrench,
+  ReceiptText,
   LayoutDashboard,
   FileCheck2,
   LogOut,
@@ -44,6 +45,7 @@ function Sidebar({ close }: { close?: () => void }) {
             { to: "/consents", label: "用戶同意書管理", icon: FileCheck2 },
             { to: "/categories", label: "商品分類", icon: Tags },
             { to: "/support", label: "水滴客服", icon: MessagesSquare },
+            { to: "/payment-exceptions", label: "付款異常", icon: ReceiptText },
             { to: "/maintenance", label: "系統維護", icon: Wrench },
           ].map(({ to, label, icon: Icon }) => (
             <NavLink
@@ -87,11 +89,13 @@ export function ProtectedLayout() {
       ? "商品分類"
       : location.pathname === "/support"
         ? "水滴客服"
-        : location.pathname === "/maintenance"
-          ? "系統維護"
-          : location.pathname.startsWith("/consents")
-            ? "用戶同意書管理"
-            : "儀表板";
+        : location.pathname === "/payment-exceptions"
+          ? "付款異常"
+          : location.pathname === "/maintenance"
+            ? "系統維護"
+            : location.pathname.startsWith("/consents")
+              ? "用戶同意書管理"
+              : "儀表板";
   return (
     <SupportProvider>
       <div className="min-h-screen bg-[#f6f7f9]">
