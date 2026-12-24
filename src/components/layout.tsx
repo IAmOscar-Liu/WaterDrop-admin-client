@@ -24,11 +24,17 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Feedback, Loading } from "./feedback";
-import { errorMessage } from "@/lib/api";
+import { useQuery } from "@tanstack/react-query";
+import { api, errorMessage } from "@/lib/api";
 
 export const environmentName = (
   { local: "本機環境", dev: "開發環境", stg: "測試環境" } as const
 )[__API_ENV__];
+function QueueCount({to}:{to:string}) {
+  const endpoint = "/api/admin" + to;
+  const {data} = useQuery({queryKey:[endpoint,"count"],queryFn:()=>api.request<{total:number}>(endpoint+"?status=open"),refetchInterval:60000});
+  return data?.total ? <span className="ml-auto rounded-full bg-amber-100 px-2 text-xs text-amber-900">{data.total}</span> : null;
+}
 function Sidebar({ close }: { close?: () => void }) {
   return (
     <div className="flex h-full flex-col bg-white">
@@ -45,6 +51,7 @@ function Sidebar({ close }: { close?: () => void }) {
             { to: "/consents", label: "用戶同意書管理", icon: FileCheck2 },
             { to: "/categories", label: "商品分類", icon: Tags },
             { to: "/support", label: "水滴客服", icon: MessagesSquare },
+            { to: "/delivery-exceptions", label: "物流異常", icon: ReceiptText },
             { to: "/payment-exceptions", label: "付款異常", icon: ReceiptText },
             { to: "/maintenance", label: "系統維護", icon: Wrench },
           ].map(({ to, label, icon: Icon }) => (
@@ -57,7 +64,7 @@ function Sidebar({ close }: { close?: () => void }) {
               }
             >
               <Icon className="size-[18px]" />
-              {label}
+              {label}{to.endsWith("-exceptions") && <QueueCount to={to} />}
               {to === "/support" && <UnreadBadge className="ml-auto" />}
             </NavLink>
           ))}
@@ -89,6 +96,7 @@ export function ProtectedLayout() {
       ? "商品分類"
       : location.pathname === "/support"
         ? "水滴客服"
+        : location.pathname === "/delivery-exceptions" ? "物流異常"
         : location.pathname === "/payment-exceptions"
           ? "付款異常"
           : location.pathname === "/maintenance"

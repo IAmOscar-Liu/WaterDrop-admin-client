@@ -81,3 +81,20 @@ it("searches resolved cases and displays the saved review read-only", async () =
   expect(screen.getByText("已退款 · 管理員 test")).toBeInTheDocument();
   expect(screen.queryByText("確認結案")).toBeNull();
 });
+
+it("checks a delivery without resolving or changing the order", async () => {
+  const request = vi.spyOn(api, "request").mockResolvedValueOnce({
+    items: [{ id: "parcel", source: "return", category: "取消後仍寄件", orderId: "order",
+      merchantTradeNo: "RFD1", tradeNo: "998", detectedAt: "2026-12-23T00:00:00Z" }],
+    total: 1, pageSize: 20,
+  }).mockResolvedValueOnce({status: "2067 已取貨"});
+  render(<QueryClientProvider client={new QueryClient()}>
+    <PaymentExceptionsPage delivery />
+  </QueryClientProvider>);
+  const user = userEvent.setup();
+  await user.click(await screen.findByText("核對物流"));
+  await user.click(screen.getByText("查詢綠界狀態"));
+  expect(await screen.findByText(/2067 已取貨/)).toBeInTheDocument();
+  expect(request).toHaveBeenLastCalledWith("/api/admin/delivery-exceptions/parcel/query",
+    {method: "POST", body: "{}"});
+});
