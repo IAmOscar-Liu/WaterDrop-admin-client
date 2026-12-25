@@ -1,5 +1,6 @@
+import { QueueCount } from "@/components/layout";
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api";
@@ -10,9 +11,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup(resolved = false) {
+function setup(resolved = false, delivery = false) {
   const row = {
     id: "exception",
+    reversibleSubsidy: delivery ? 20 : undefined,
+    reversibleRefundShipping: delivery ? 49 : undefined,
     buyer: "測試買家",
     orderId: "order",
     attemptId: "attempt",
@@ -31,7 +34,7 @@ function setup(resolved = false) {
     .mockResolvedValue({ items: [row], pageSize: 20, total: 1 });
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <PaymentExceptionsPage />
+      <PaymentExceptionsPage delivery={delivery} />
     </QueryClientProvider>,
   );
   return { user: userEvent.setup(), request };
@@ -97,4 +100,46 @@ it("checks a delivery without resolving or changing the order", async () => {
   expect(await screen.findByText(/2067 已取貨/)).toBeInTheDocument();
   expect(request).toHaveBeenLastCalledWith("/api/admin/delivery-exceptions/parcel/query",
     {method: "POST", body: "{}"});
+});
+
+it("requires explicit zero-cost evidence for a shortage subsidy credit", async () => {
+  const {user,request} = setup(false,true);
+  await user.click(await screen.findByText("核對物流"));
+  const dialog = within(screen.getByRole("dialog"));
+  await user.selectOptions(dialog.getByRole("combobox"),"handled");
+  await user.type(dialog.getByRole("textbox"),"核對完成");
+  expect(dialog.getByRole("checkbox")).not.toBeChecked();
+  await user.click(dialog.getByRole("checkbox"));
+  const confirm = dialog.getByText("退回 NT$ 69 並結案");
+  expect(confirm).toBeDisabled();
+  await user.type(dialog.getByLabelText("未收費依據"),"mock invoice 123");
+  await user.click(confirm);
+  expect(await screen.findByText("已儲存結案紀錄。")).toBeInTheDocument();
+  expect(request).toHaveBeenCalledWith("/api/admin/delivery-exceptions/exception/resolve",{
+    method:"POST",
+    body:JSON.stringify({outcome:"handled",notes:"核對完成",subsidyReversal:{amount:69,evidence:"mock invoice 123"}})
+  });
+});
+
+it("refreshes the logistics list and badge together without a reload", async () => {
+  vi.useFakeTimers();
+  try {
+    const request = vi.spyOn(api, "request")
+      .mockResolvedValueOnce({ items: [], total: 0, pageSize: 20 })
+      .mockResolvedValue({ items: [{ id: "new", buyer: "新案件", detectedAt: new Date().toISOString() }], total: 1, pageSize: 20 });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <aside><QueueCount to="/delivery-exceptions" /></aside>
+        <PaymentExceptionsPage delivery />
+      </QueryClientProvider>,
+    );
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(screen.getByRole("complementary")).toBeEmptyDOMElement();
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(screen.getByRole("complementary")).toHaveTextContent("1");
+    expect(screen.getByText("新案件")).toBeInTheDocument();
+    expect(request).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });

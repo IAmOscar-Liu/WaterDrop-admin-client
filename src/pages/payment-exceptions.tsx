@@ -1,3 +1,4 @@
+import { exceptionQueue } from "@/lib/exception-queue";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CircleCheck, RefreshCw, Search } from "lucide-react";
@@ -32,6 +33,8 @@ type Case = {
   method: "Credit" | "ATM";
   source: string;
   category?: string;
+  reversibleSubsidy?: number;
+  reversibleRefundShipping?: number;
   assigneeId?: string;
   history?: { actor: string; at: string; note: string }[];
   orderStatus: string;
@@ -76,13 +79,21 @@ function Review({
 }) {
   const endpoint = queue(delivery);
   const [outcome, setOutcome] = useState("");
+  const [reverse, setReverse] = useState(false);
+  const [evidence, setEvidence] = useState("");
+  const shippingTotal = Number(((row.reversibleSubsidy ?? 0) + (row.reversibleRefundShipping ?? 0)).toFixed(2));
+  const credit = delivery && outcome === "handled" && reverse && shippingTotal;
+  const needsEvidence = Boolean(credit && !evidence.trim());
   const [notes, setNotes] = useState("");
   const cache = useQueryClient();
   const mutation = useMutation({
     mutationFn: () =>
       api.request(endpoint + "/" + row.id + "/resolve", {
         method: "POST",
-        body: JSON.stringify({ outcome, notes: notes.trim() }),
+        body: JSON.stringify({
+          outcome, notes: notes.trim(),
+          ...(credit && { subsidyReversal: { amount: credit, evidence: evidence.trim() } }),
+        }),
       }),
     onSuccess: () => {
       done();
@@ -181,11 +192,13 @@ function Review({
             className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
-              if (outcome && notes.trim() && !mutation.isPending && !conflict) mutation.mutate();
+              if (outcome && notes.trim() && !needsEvidence && !mutation.isPending && !conflict) mutation.mutate();
             }}
           >
             <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-              請先完成核對與後續處理。結案只會儲存紀錄，不會退款、出貨或重啟訂單。儲存後無法修改。
+              {credit
+                ? `結案將退回賣家運費 ${money(credit)}，不會再次退款給買家，也不會取消綠界運單。`
+                : "請先完成核對與後續處理。結案只會儲存紀錄，不會退款、出貨或重啟訂單。儲存後無法修改。"}
             </p>
             <label className="block text-sm font-medium">
               處理結果
@@ -193,7 +206,7 @@ function Review({
                 required
                 className={field + " mt-1"}
                 value={outcome}
-                onChange={(e) => setOutcome(e.target.value)}
+                onChange={(e) => { setOutcome(e.target.value); setReverse(false); }}
               >
                 <option value="">請選擇</option>
                 {delivery ? (
@@ -207,6 +220,23 @@ function Review({
                 <option value="other">其他</option>
               </select>
             </label>
+            {delivery && shippingTotal > 0 && (
+              <div className="space-y-2 rounded-lg border border-teal-200 bg-teal-50 p-3 text-sm">
+                <p className="font-semibold">可退回賣家運費　{money(shippingTotal)}</p>
+                <p>賣家運費補貼 {money(row.reversibleSubsidy ?? 0)} ＋ 原運費退款扣款 {money(row.reversibleRefundShipping ?? 0)}</p>
+                <p>請核對綠界帳單或客服回覆。運單顯示待出貨或已取消，仍需確認未收費。</p>
+                {outcome !== "handled" ? <p>選擇「物流已處理」後可勾選退回運費。</p> : (
+                  <label className="flex items-start gap-2">
+                    <input type="checkbox" className="mt-1" checked={reverse} onChange={e=>setReverse(e.target.checked)} />
+                    已確認綠界未收費，結案時退回賣家運費
+                  </label>
+                )}
+                {!!credit && <label className="block">未收費依據
+                  <input className={field + " mt-1 bg-white"} required maxLength={500} value={evidence}
+                    onChange={e=>setEvidence(e.target.value)} placeholder="填寫對帳日期、帳單編號或客服確認紀錄" />
+                </label>}
+              </div>
+            )}
             <label className="block text-sm font-medium">
               處理備註
               <textarea
@@ -222,7 +252,7 @@ function Review({
             {mutation.isError && (
               <p role="alert" className="text-sm text-red-700">
                 {conflict
-                  ? "此筆異常已結案或由其他管理員處理，請關閉視窗查看最新紀錄。"
+                  ? credit ? "案件狀態、處理人或補貼資格已變更，請關閉視窗重新核對。" : "此筆異常已結案或由其他管理員處理，請關閉視窗查看最新紀錄。"
                   : "無法確認結案結果，請重新整理後再核對。"}
               </p>
             )}
@@ -230,8 +260,8 @@ function Review({
               <Button variant="outline" type="button" disabled={mutation.isPending} onClick={close}>
                 取消
               </Button>
-              <Button type="submit" disabled={!outcome || !notes.trim() || mutation.isPending || conflict}>
-                {mutation.isPending ? "儲存中…" : "確認結案"}
+              <Button type="submit" disabled={!outcome || !notes.trim() || needsEvidence || mutation.isPending || conflict}>
+                {mutation.isPending ? "儲存中…" : credit ? `退回 ${money(credit)} 並結案` : "確認結案"}
               </Button>
             </DialogFooter>
           </form>
@@ -249,11 +279,7 @@ export function PaymentExceptionsPage({ delivery = false }: { delivery?: boolean
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Case | null>(null);
   const [message, setMessage] = useState("");
-  const params = new URLSearchParams({ status, page: String(page), search });
-  const query = useQuery({
-    queryKey: [endpoint, status, page, search],
-    queryFn: ({ signal }) => api.request<Result>(endpoint + "?" + params, { signal }),
-  });
+  const query = useQuery(exceptionQueue<Result>(endpoint, status, page, search));
   const { data } = query;
   return (
     <div className="space-y-5">

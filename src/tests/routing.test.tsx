@@ -91,7 +91,7 @@ describe("admin navigation", () => {
       </QueryClientProvider>,
     );
     expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(
-      ["儀表板", "用戶同意書管理", "商品分類", "水滴客服", "物流異常", "付款異常", "系統維護"],
+      ["儀表板", "用戶同意書管理", "商品分類", "水滴客服", "物流異常", "付款異常", "轉帳管理", "系統維護"],
     );
     expect(screen.getByRole("link", { name: "儀表板" })).toHaveAttribute(
       "aria-current",

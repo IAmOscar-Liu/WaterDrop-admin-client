@@ -1,3 +1,5 @@
+import { exceptionQueue } from "@/lib/exception-queue";
+import { TransferReviewCount } from "./transfer-review-count";
 import { Brand } from "@/components/brand";
 import { SupportProvider, UnreadBadge } from "@/components/support/unread";
 import { useState } from "react";
@@ -25,15 +27,18 @@ import {
 } from "@/components/ui/dialog";
 import { Feedback, Loading } from "./feedback";
 import { useQuery } from "@tanstack/react-query";
-import { api, errorMessage } from "@/lib/api";
+import { errorMessage } from "@/lib/api";
 
 export const environmentName = (
   { local: "本機環境", dev: "開發環境", stg: "測試環境" } as const
 )[__API_ENV__];
-function QueueCount({to}:{to:string}) {
+export function QueueCount({to}:{to:string}) {
   const endpoint = "/api/admin" + to;
-  const {data} = useQuery({queryKey:[endpoint,"count"],queryFn:()=>api.request<{total:number}>(endpoint+"?status=open"),refetchInterval:60000});
-  return data?.total ? <span className="ml-auto rounded-full bg-amber-100 px-2 text-xs text-amber-900">{data.total}</span> : null;
+  const { data } = useQuery({
+    ...exceptionQueue<{ total: number }>(endpoint),
+    select: result => result.total,
+  });
+  return data ? <span className="ml-auto rounded-full bg-amber-100 px-2 text-xs text-amber-900">{data}</span> : null;
 }
 function Sidebar({ close }: { close?: () => void }) {
   return (
@@ -53,6 +58,7 @@ function Sidebar({ close }: { close?: () => void }) {
             { to: "/support", label: "水滴客服", icon: MessagesSquare },
             { to: "/delivery-exceptions", label: "物流異常", icon: ReceiptText },
             { to: "/payment-exceptions", label: "付款異常", icon: ReceiptText },
+            ...((__API_ENV__ === "local" || __API_ENV__ === "dev") ? [{ to: "/buyer-transfers", label: "轉帳管理", icon: ReceiptText }] : []),
             { to: "/maintenance", label: "系統維護", icon: Wrench },
           ].map(({ to, label, icon: Icon }) => (
             <NavLink
@@ -65,6 +71,7 @@ function Sidebar({ close }: { close?: () => void }) {
             >
               <Icon className="size-[18px]" />
               {label}{to.endsWith("-exceptions") && <QueueCount to={to} />}
+              {to === "/buyer-transfers" && <TransferReviewCount sidebar />}
               {to === "/support" && <UnreadBadge className="ml-auto" />}
             </NavLink>
           ))}
@@ -96,6 +103,7 @@ export function ProtectedLayout() {
       ? "商品分類"
       : location.pathname === "/support"
         ? "水滴客服"
+        : location.pathname === "/buyer-transfers" ? "轉帳管理"
         : location.pathname === "/delivery-exceptions" ? "物流異常"
         : location.pathname === "/payment-exceptions"
           ? "付款異常"
