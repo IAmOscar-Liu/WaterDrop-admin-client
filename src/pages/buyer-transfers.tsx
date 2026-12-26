@@ -11,6 +11,7 @@ const labels = {
   review: "待審核",
   auto: "等待自動核准",
   approved: "已核准",
+  waiting_capture: "等待關帳",
   sending: "處理中",
   unknown: "結果待查",
   failed: "確認未出款",
@@ -46,6 +47,7 @@ type Transfer = {
   balance: string;
   protected: string;
   dueAt?: string;
+  canRetryCard?: boolean;
   history: { route?: string; actor: string; note?: string; status: State; at: string }[];
 };
 function approvalMethod(row: Transfer) {
@@ -60,6 +62,8 @@ function approvalMethod(row: Transfer) {
 
 const actions = {
   approve: "核准並排入轉帳",
+  switch_bank: "改為銀行轉帳",
+  retry_card: "確認未退款，重新送出",
   reject: "駁回",
   return: "退回補件",
   retry: "重試模擬匯款",
@@ -140,7 +144,7 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
     mutationFn: (action: keyof typeof actions) =>
       api.request(path + "/" + row.id + "/action", {
         method: "POST",
-        body: JSON.stringify({ action, wireConfirmed: manual && action === "approve" && wired ? true : undefined, note: note.trim() || undefined }),
+        body: JSON.stringify({ action, expectedMethod: row.method, historyLength: row.history.length, wireConfirmed: manual && action === "approve" && wired ? true : undefined, note: note.trim() || undefined }),
       }),
     onSuccess: close,
     onSettled: () => cache.invalidateQueries({ queryKey: [path] }),
@@ -149,16 +153,20 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
   const available = Math.max(0, Number(row.balance) - Number(row.protected));
   const additional = Math.max(0, row.amount - available);
   const card = row.method === "credit";
+  const waitingSince = [...row.history].reverse().find(e => e.status === "waiting_capture")?.at;
   const actionLabel = (key: keyof typeof actions) => manual && key === "approve" ? "確認已匯款並核准"
+    : card && key === "reconcile" && row.status === "unknown" ? "確認已退款，補帳結案"
     : card && key === "approve" ? "核准原卡刷退"
     : card && key === "retry" ? "重試模擬刷退" : actions[key];
   const action = (key: keyof typeof actions) => (
     <Button
-      disabled={mutation.isPending || (key === "approve" && (blocked || (manual && !wired))) || ((key === "return" || key === "reject" || (card && key === "reconcile" && row.status === "unknown")) && !note.trim())}
+      disabled={mutation.isPending || (key === "approve" && (blocked || (manual && !wired))) || ((key === "switch_bank" || key === "retry_card" || key === "return" || key === "reject" || (card && key === "reconcile" && row.status === "unknown")) && !note.trim())}
       variant={key === "approve" || key === "retry" || key === "reconcile" ? "default" : "outline"}
       onClick={() => {
         if (window.confirm(actionLabel(key) + " · " + money(row.amount) + "？" +
-          (key !== "approve" ? "" : manual ? "請確認銀行已匯款成功。系統只會登記入帳，不會再次匯款。"
+          (key === "switch_bank" ? "請確認原卡無法刷退且尚未退款。變更後須重新核對收款資料並核准。"
+            : key === "retry_card" ? "僅限已向綠界確認未退款。系統會再次查核，符合條件即送出刷退。"
+            : key !== "approve" ? "" : manual ? "請確認銀行已匯款成功。系統只會登記入帳，不會再次匯款。"
             : __API_ENV__ === "stg" ? "將送出綠界正式刷退。" : card ? "將送出綠界測試環境刷退。" : "僅更新測試帳務。")))
           mutation.mutate(key);
       }}
@@ -226,6 +234,11 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
             ))}
           </section>
         )}
+        {row.status === "waiting_capture" && waitingSince && (
+          <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+            已等待 {Math.max(0, Math.floor((Date.now() - Date.parse(waitingSince)) / 60000))} 分鐘。系統每 30 分鐘查詢綠界，可刷退時自動執行。滿 48 小時仍未關帳會轉回待審核。
+          </p>
+        )}
         {row.status === "review" && row.method === "bank" && (
           <WireRecipient key={row.id + row.destination + row.history.length} row={row} manual={manual} setBlocked={setBlocked} />
         )}
@@ -265,25 +278,34 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
             </label>}
             <textarea
               className="rounded-md border p-3 text-sm"
-              placeholder="審核說明，駁回或補件時必填，賣家可見"
+              placeholder="補件、駁回或改匯款請填原因。賣家可見，勿填帳號等個資"
               maxLength={500}
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
             <div className="flex flex-wrap justify-end gap-2">
+              {card && action("switch_bank")}
               {action("return")}
               {action("reject")}
               {action("approve")}
             </div>
           </>
         )}
-        {card && row.status === "unknown" && (
+        {card && row.status === "correction" && <>
           <textarea className="rounded-md border p-3" value={note} maxLength={500}
-            placeholder="僅限已確認刷退成功。請填寫查核憑證，結果不明請勿補帳"
+            placeholder="確認原卡無法刷退且未退款後，填寫改匯款原因（賣家可見）"
             onChange={e => setNote(e.target.value)} />
-        )}
+          {action("switch_bank")}
+        </>}
+        {card && row.status === "unknown" && (row.dueAt ? <p>已排入綠界查核，請勿重送。</p> : <>
+          <p className="text-sm text-amber-800">請先向綠界確認退款結果。結果不明時請勿重送或補帳。</p>
+          <textarea className="rounded-md border p-3" value={note} maxLength={500}
+            placeholder="填寫查核依據（賣家可見，勿填個資）"
+            onChange={e => setNote(e.target.value)} />
+          {row.canRetryCard ? action("retry_card") : <p>缺少交易比對資料，無法安全重送。</p>}
+        </>)}
         {row.status === "failed" && action("retry")}
-        {(row.status === "unknown" || (row.status === "paid" && !row.dueAt)) && action("reconcile")}
+        {((row.status === "unknown" && !row.dueAt) || (row.status === "paid" && !row.dueAt)) && action("reconcile")}
         {mutation.error && (
           <p role="alert" className="text-red-700">
             {mutation.error.message}
