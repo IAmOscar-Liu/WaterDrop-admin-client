@@ -47,7 +47,7 @@ type Transfer = {
   balance: string;
   protected: string;
   dueAt?: string;
-  canRetryCard?: boolean;
+  canReopenCard?: boolean;
   history: { route?: string; actor: string; note?: string; status: State; at: string }[];
 };
 function approvalMethod(row: Transfer) {
@@ -63,7 +63,7 @@ function approvalMethod(row: Transfer) {
 const actions = {
   approve: "核准並排入轉帳",
   switch_bank: "改為銀行轉帳",
-  retry_card: "確認未退款，重新送出",
+  reopen_card: "確認未退款，退回待審核",
   reject: "駁回",
   return: "退回補件",
   retry: "重試模擬匯款",
@@ -160,12 +160,12 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
     : card && key === "retry" ? "重試模擬刷退" : actions[key];
   const action = (key: keyof typeof actions) => (
     <Button
-      disabled={mutation.isPending || (key === "approve" && (blocked || (manual && !wired))) || ((key === "switch_bank" || key === "retry_card" || key === "return" || key === "reject" || (card && key === "reconcile" && row.status === "unknown")) && !note.trim())}
+      disabled={mutation.isPending || (key === "approve" && (blocked || (manual && !wired))) || ((key === "switch_bank" || key === "reopen_card" || key === "return" || key === "reject" || (card && key === "reconcile" && row.status === "unknown")) && !note.trim())}
       variant={key === "approve" || key === "retry" || key === "reconcile" ? "default" : "outline"}
       onClick={() => {
         if (window.confirm(actionLabel(key) + " · " + money(row.amount) + "？" +
           (key === "switch_bank" ? "請確認原卡無法刷退且尚未退款。變更後須重新核對收款資料並核准。"
-            : key === "retry_card" ? "僅限已向綠界確認未退款。系統會再次查核，符合條件即送出刷退。"
+            : key === "reopen_card" ? "僅限已向綠界確認未退款。系統會再次查核，通過後只退回待審核，不會出款。"
             : key !== "approve" ? "" : manual ? "請確認銀行已匯款成功。系統只會登記入帳，不會再次匯款。"
             : __API_ENV__ === "stg" ? "將送出綠界正式刷退。" : card ? "將送出綠界測試環境刷退。" : "僅更新測試帳務。")))
           mutation.mutate(key);
@@ -297,12 +297,12 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
             onChange={e => setNote(e.target.value)} />
           {action("switch_bank")}
         </>}
-        {card && row.status === "unknown" && (row.dueAt ? <p>已排入綠界查核，請勿重送。</p> : <>
-          <p className="text-sm text-amber-800">請先向綠界確認退款結果。結果不明時請勿重送或補帳。</p>
+        {card && row.status === "unknown" && (row.dueAt ? <p>待系統更新，請稍後重新查核。</p> : <>
+          <p className="text-sm text-amber-800">請先向綠界確認退款結果。確認未退款後可退回待審核，再決定原卡刷退或改為銀行轉帳。結果不明時請勿操作。</p>
           <textarea className="rounded-md border p-3" value={note} maxLength={500}
             placeholder="填寫查核依據（賣家可見，勿填個資）"
             onChange={e => setNote(e.target.value)} />
-          {row.canRetryCard ? action("retry_card") : <p>缺少交易比對資料，無法安全重送。</p>}
+          {row.canReopenCard ? action("reopen_card") : <p>缺少交易比對資料，無法退回待審核。</p>}
         </>)}
         {row.status === "failed" && action("retry")}
         {((row.status === "unknown" && !row.dueAt) || (row.status === "paid" && !row.dueAt)) && action("reconcile")}
