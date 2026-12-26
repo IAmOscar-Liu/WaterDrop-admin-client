@@ -157,7 +157,8 @@ function Review({
           ))}
         </dl>
         {row.history?.map((h, i) => (
-          <p className="break-all text-sm" key={i}>
+          <p className={h.actor === "買家" ? "rounded-lg bg-muted p-3 text-sm font-medium" : "break-all text-sm"} key={i}>
+            {h.actor === "買家" && <strong className="block mb-1">買家提供的轉帳資訊（待核對）</strong>}
             {time(h.at)} · {h.actor} · {h.note}
           </p>
         ))}
@@ -289,7 +290,7 @@ export function PaymentExceptionsPage({ delivery = false }: { delivery?: boolean
           <p className="mt-1 text-sm text-slate-600">
             {delivery
               ? "核對出貨、退貨與取消後寄件紀錄。"
-              : "買家回報仍需核對綠界交易。請確認入帳結果後再結案。"}
+              : "綠界確認付款並完成入帳後，系統會自動結案買家申請的查核。其他異常請人工核對。"}
           </p>
         </div>
         <Button variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}>

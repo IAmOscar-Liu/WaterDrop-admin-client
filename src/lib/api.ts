@@ -13,6 +13,7 @@ const messages: Record<string, string> = {
   CHAT_MESSAGE_DELETED: "此訊息已刪除。",
   ADMIN_ROLE_REQUIRED: "此後台僅限平台管理員登入。",
   CONSENT_POLICY_CHANGED: "政策已由其他管理員更新，請重新載入後再確認操作。",
+  TRANSFER_RECIPIENT_CHANGED: "買家已更新收款資料。若確認尚未匯款，請填寫審核說明並點選「退回補件」，由賣家重新提交。若已匯款或結果不明，請先查核，勿重複付款。",
   CONSENT_VERSION_EXISTS: "此版本編號已存在，請使用新的版本編號。",
   CONSENT_VERSION_PUBLISHED: "已發布的版本不能再次啟用，請建立新版本。",
   CONSENT_UNAVAILABLE: "同意書暫時無法使用，請稍後重試。",

@@ -11,7 +11,7 @@ const labels = {
   review: "待審核",
   auto: "等待自動核准",
   approved: "已核准",
-  sending: "轉帳中",
+  sending: "處理中",
   unknown: "結果待查",
   failed: "確認未出款",
   paid: "已付款待補帳",
@@ -20,9 +20,10 @@ const labels = {
   cancelled: "已撤回",
   correction: "待補件",
 };
-const kinds = { compensation: "額外補償", shortage: "缺貨退回商品款", atm: "銀行轉帳退款" };
+const kinds = { compensation: "額外補償", shortage: "缺貨退回商品款", atm: "退貨退款" };
 type State = keyof typeof labels;
 type Transfer = {
+  method?: "credit" | "bank";
   id: string;
   status: State;
   amount: number;
@@ -45,7 +46,7 @@ type Transfer = {
   balance: string;
   protected: string;
   dueAt?: string;
-  history: { actor: string; note?: string; status: State; at: string }[];
+  history: { route?: string; actor: string; note?: string; status: State; at: string }[];
 };
 function approvalMethod(row: Transfer) {
   // A manual retry also records "approved". Keep the original approval method.
@@ -67,14 +68,79 @@ const actions = {
 const money = (n: number) => "NT$ " + n.toLocaleString("zh-TW");
 const time = (s: string) => new Date(s).toLocaleString("zh-TW", { timeZone: "Asia/Taipei" });
 
+type WireDetails = {
+  bankCode: string;
+  bankName: string | null;
+  bankAccount: string;
+  bankAccountName: string | null;
+  amount: number;
+  manual: boolean;
+};
+
+function WireRecipient({ row, manual, setBlocked }: { row: Transfer; manual: boolean; setBlocked: (blocked: boolean) => void }) {
+  // Keep the unmasked account out of the shared transfer list and query cache.
+  const [details, setDetails] = useState<WireDetails>();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  async function reveal() {
+    setLoading(true);
+    setBlocked(true);
+    setError("");
+    try {
+      const recipient = await api.request<WireDetails>(path + "/" + row.id + "/wire-details", { cache: "no-store" });
+      if (recipient.amount !== row.amount || recipient.manual !== manual) {
+        throw new Error("金額或匯款模式不符，請重新整理後再核對。");
+      }
+      setDetails(recipient);
+      setBlocked(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "無法取得收款資料");
+    } finally {
+      setLoading(false);
+    }
+  }
+  return (
+    <section className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-semibold">{manual ? "人工匯款資料" : "模擬轉帳資料"}</h3>
+        <Button type="button" size="sm" variant="outline" disabled={loading}
+          onClick={() => details ? setDetails(undefined) : void reveal()}>
+          {loading ? "核對中…" : details ? "隱藏收款資料" : "查看完整收款資料"}
+        </Button>
+      </div>
+      {details && (
+        <dl className="grid grid-cols-[5rem_1fr] gap-y-1">
+          <dt className="text-slate-500">收款銀行</dt>
+          <dd>{details.bankCode} {details.bankName}</dd>
+          <dt className="text-slate-500">戶名</dt>
+          <dd className="break-all">{details.bankAccountName
+            ? <><span className="select-all font-semibold">{details.bankAccountName}</span> <span className="text-xs text-slate-500">（買家填寫）</span></>
+            : <span className="text-amber-800">尚未提供</span>}</dd>
+          <dt className="text-slate-500">收款帳號</dt>
+          <dd className="select-all break-all font-mono font-semibold">{details.bankAccount}</dd>
+          <dt className="text-slate-500">匯款金額</dt>
+          <dd className="font-semibold">{money(details.amount)}</dd>
+        </dl>
+      )}
+      {error ? <p role="alert" className="text-red-700">{error} 請勿匯款。</p> :
+        <p className="text-amber-800">{manual
+          ? "請核對帳號及金額，確認尚未付款後再匯款。銀行確認成功後才可核准，結果不明時請勿重匯。"
+          : "僅供測試，請勿實際匯款。"}</p>}
+    </section>
+  );
+}
+
 function Review({ row, close }: { row: Transfer; close: () => void }) {
+  const [blocked, setBlocked] = useState(false);
+  const [wired, setWired] = useState(false);
+  const manual = __API_ENV__ === "stg" && row.method === "bank";
   const [note, setNote] = useState("");
   const cache = useQueryClient();
   const mutation = useMutation({
     mutationFn: (action: keyof typeof actions) =>
       api.request(path + "/" + row.id + "/action", {
         method: "POST",
-        body: JSON.stringify({ action, note: note.trim() || undefined }),
+        body: JSON.stringify({ action, wireConfirmed: manual && action === "approve" && wired ? true : undefined, note: note.trim() || undefined }),
       }),
     onSuccess: close,
     onSettled: () => cache.invalidateQueries({ queryKey: [path] }),
@@ -82,16 +148,22 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
   });
   const available = Math.max(0, Number(row.balance) - Number(row.protected));
   const additional = Math.max(0, row.amount - available);
+  const card = row.method === "credit";
+  const actionLabel = (key: keyof typeof actions) => manual && key === "approve" ? "確認已匯款並核准"
+    : card && key === "approve" ? "核准原卡刷退"
+    : card && key === "retry" ? "重試模擬刷退" : actions[key];
   const action = (key: keyof typeof actions) => (
     <Button
-      disabled={mutation.isPending || ((key === "return" || key === "reject") && !note.trim())}
+      disabled={mutation.isPending || (key === "approve" && (blocked || (manual && !wired))) || ((key === "return" || key === "reject" || (card && key === "reconcile" && row.status === "unknown")) && !note.trim())}
       variant={key === "approve" || key === "retry" || key === "reconcile" ? "default" : "outline"}
       onClick={() => {
-        if (window.confirm(actions[key] + " · " + money(row.amount) + "？僅更新測試帳務。"))
+        if (window.confirm(actionLabel(key) + " · " + money(row.amount) + "？" +
+          (key !== "approve" ? "" : manual ? "請確認銀行已匯款成功。系統只會登記入帳，不會再次匯款。"
+            : __API_ENV__ === "stg" ? "將送出綠界正式刷退。" : card ? "將送出綠界測試環境刷退。" : "僅更新測試帳務。")))
           mutation.mutate(key);
       }}
     >
-      {actions[key]}
+      {actionLabel(key)}
     </Button>
   );
   return (
@@ -106,14 +178,14 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
           <DialogTitle>
             {kinds[row.kind]} · {money(row.amount)}
           </DialogTitle>
-          <DialogDescription>模擬銀行，未實際匯款 · {labels[row.status]}</DialogDescription>
+          <DialogDescription>{manual ? "人工匯款登記" : card ? (__API_ENV__ === "stg" ? "綠界正式刷退" : row.history[0]?.route === "sandbox" ? "綠界測試環境刷退" : "歷史模擬刷退") : "模擬銀行，未實際匯款"} · {labels[row.status]}</DialogDescription>
         </DialogHeader>
         <dl className="grid grid-cols-[6rem_1fr] gap-y-2 text-sm">
           {Object.entries({
             申請編號: row.id,
             賣家: row.seller,
             買家: row.buyer,
-            收款帳戶: row.destination,
+            退款方式或收款帳戶: row.destination,
             申請原因: row.reason,
             訂單編號: row.tradeNo,
             訂單ID: row.orderId,
@@ -128,7 +200,7 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
                   原運費退款: money(Number(row.shippingAmount)),
                 }
               : {}),
-            模擬交易序號: row.reference,
+            ...(manual ? { 系統登記序號: row.reference } : { 模擬交易序號: row.reference }),
           }).map(
             ([key, value]) =>
               value && (
@@ -154,6 +226,9 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
             ))}
           </section>
         )}
+        {row.status === "review" && row.method === "bank" && (
+          <WireRecipient key={row.id + row.destination + row.history.length} row={row} manual={manual} setBlocked={setBlocked} />
+        )}
         {row.status === "review" && (
           <div className="space-y-2 rounded-lg bg-slate-50 p-3 text-sm">
             <p>
@@ -164,7 +239,7 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
                 補償全額由賣家負擔，預估新增欠款 {money(additional)}
               </p>
             ) : row.kind === "atm" ? (
-              <p>請核對退款金額及收款帳戶，確認未另行匯款或申請刷退。</p>
+              <p>請核對退款方式、金額及收款資料，確認未另行匯款或申請刷退。</p>
             ) : (
               <p>依原銷售分錄沖回商品收益及金幣。請先確認缺貨項目未寄出。</p>
             )}
@@ -184,6 +259,10 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
         </section>
         {row.status === "review" && (
           <>
+            {manual && <label className="flex gap-2 rounded-lg bg-amber-50 p-3 text-amber-900">
+              <input type="checkbox" checked={wired} onChange={event => setWired(event.target.checked)} />
+              我已核對收款帳戶並完成銀行匯款 {money(row.amount)}，確認交易成功。核准只會登記，不會再次匯款。
+            </label>}
             <textarea
               className="rounded-md border p-3 text-sm"
               placeholder="審核說明，駁回或補件時必填，賣家可見"
@@ -197,6 +276,11 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
               {action("approve")}
             </div>
           </>
+        )}
+        {card && row.status === "unknown" && (
+          <textarea className="rounded-md border p-3" value={note} maxLength={500}
+            placeholder="僅限已確認刷退成功。請填寫查核憑證，結果不明請勿補帳"
+            onChange={e => setNote(e.target.value)} />
         )}
         {row.status === "failed" && action("retry")}
         {(row.status === "unknown" || (row.status === "paid" && !row.dueAt)) && action("reconcile")}
@@ -230,7 +314,9 @@ export function BuyerTransfersPage() {
       <div>
         <h2 className="text-xl font-semibold">轉帳管理</h2>
         <p className="mt-1 text-sm text-slate-500">
-          僅供測試 · 模擬銀行不會匯出真實款項。所有轉帳均須人工核准。退款工作台的銀行轉帳核准後，模擬轉帳約需 5 秒。
+          {__API_ENV__ === "stg"
+            ? "銀行轉帳請先人工匯款成功再核准。信用卡核准後會送出綠界正式刷退。"
+            : "原卡刷退使用綠界測試環境，銀行轉帳使用模擬銀行。兩者均須人工核准，不會移動真實款項。"}
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -263,7 +349,7 @@ export function BuyerTransfersPage() {
         <table className="w-full whitespace-nowrap text-left text-sm">
           <thead className="bg-slate-50 text-slate-600">
             <tr>
-              {["申請時間", "用途", "賣家 → 買家", "金額", "核准方式", "狀態", "操作"].map((x) => (
+              {["申請時間", "用途", "退款方式", "賣家 → 買家", "金額", "核准方式", "狀態", "操作"].map((x) => (
                 <th key={x} className="p-4">
                   {x}
                 </th>
@@ -278,6 +364,7 @@ export function BuyerTransfersPage() {
                   <p className="text-xs text-slate-500">{row.tradeNo || row.id.slice(0, 8)}</p>
                 </td>
                 <td className="p-4">{kinds[row.kind]}</td>
+                <td className="p-4">{row.method === "credit" ? "原卡刷退" : "銀行轉帳"}</td>
                 <td className="p-4">
                   {row.seller} → {row.buyer}
                 </td>
@@ -310,6 +397,7 @@ export function BuyerTransfersPage() {
       </div>
       {selected && (
         <Review
+          key={selected.id}
           row={rows.find((r) => r.id === selected.id) ?? selected}
           close={() => setSelected(undefined)}
         />

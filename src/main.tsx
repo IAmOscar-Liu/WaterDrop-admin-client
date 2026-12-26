@@ -42,7 +42,7 @@ const router = createBrowserRouter(
         <Route path="/support" element={<SupportPage />} />
         <Route path="/delivery-exceptions" element={<PaymentExceptionsPage key="delivery" delivery />} />
         <Route path="/payment-exceptions" element={<PaymentExceptionsPage />} />
-        {(__API_ENV__ === "local" || __API_ENV__ === "dev") && <Route path="/buyer-transfers" element={<BuyerTransfersPage />} />}
+        {(__API_ENV__ !== "stg" || import.meta.env.VITE_STG_TRANSFERS === "true") && <Route path="/buyer-transfers" element={<BuyerTransfersPage />} />}
         <Route path="/maintenance" element={<MaintenancePage />} />
         <Route path="/consents" element={<ConsentPage />} />
         <Route path="/" element={<Navigate to="/dashboard" replace />} />

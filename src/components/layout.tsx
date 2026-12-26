@@ -58,7 +58,7 @@ function Sidebar({ close }: { close?: () => void }) {
             { to: "/support", label: "水滴客服", icon: MessagesSquare },
             { to: "/delivery-exceptions", label: "物流異常", icon: ReceiptText },
             { to: "/payment-exceptions", label: "付款異常", icon: ReceiptText },
-            ...((__API_ENV__ === "local" || __API_ENV__ === "dev") ? [{ to: "/buyer-transfers", label: "轉帳管理", icon: ReceiptText }] : []),
+            ...((__API_ENV__ !== "stg" || import.meta.env.VITE_STG_TRANSFERS === "true") ? [{ to: "/buyer-transfers", label: "轉帳管理", icon: ReceiptText }] : []),
             { to: "/maintenance", label: "系統維護", icon: Wrench },
           ].map(({ to, label, icon: Icon }) => (
             <NavLink
