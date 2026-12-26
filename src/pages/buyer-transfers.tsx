@@ -49,7 +49,8 @@ type Transfer = {
 };
 function approvalMethod(row: Transfer) {
   // A manual retry also records "approved". Keep the original approval method.
-  const approval = row.history.find(entry => entry.status === "approved");
+  const lastReview = row.history.map(entry => entry.status).lastIndexOf("review");
+  const approval = row.history.slice(lastReview + 1).find(entry => entry.status === "approved");
   if (!approval?.actor) return <span className="text-slate-500">未核准</span>;
   return approval.actor === "system"
     ? <span className="rounded-md bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-800">自動核准</span>
@@ -162,6 +163,8 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
               <p className={additional > 0 ? "font-semibold text-amber-800" : ""}>
                 補償全額由賣家負擔，預估新增欠款 {money(additional)}
               </p>
+            ) : row.kind === "atm" ? (
+              <p>請核對退款金額及收款帳戶，確認未另行匯款或申請刷退。</p>
             ) : (
               <p>依原銷售分錄沖回商品收益及金幣。請先確認缺貨項目未寄出。</p>
             )}
@@ -227,7 +230,7 @@ export function BuyerTransfersPage() {
       <div>
         <h2 className="text-xl font-semibold">轉帳管理</h2>
         <p className="mt-1 text-sm text-slate-500">
-          僅供測試 · 模擬銀行不會匯出真實款項。銀行轉帳退款通過檢查即自動核准，模擬轉帳約需 5 秒。
+          僅供測試 · 模擬銀行不會匯出真實款項。所有轉帳均須人工核准。退款工作台的銀行轉帳核准後，模擬轉帳約需 5 秒。
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
