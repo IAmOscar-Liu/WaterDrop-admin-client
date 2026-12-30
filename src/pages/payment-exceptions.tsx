@@ -16,6 +16,14 @@ import {
 } from "@/components/ui/dialog";
 import { ErrorPanel, Loading } from "@/components/feedback";
 
+const shipmentLabels: Record<string, string> = {
+  pending: "待出貨", shipped: "已出貨", ready_for_pickup: "待買家取件",
+  delivered: "已送達", returned: "已退回", cancelled: "已取消",
+  exception: "物流異常", unknown: "狀態不明", creating: "退貨物流建立中",
+  code_ready: "退貨寄件代碼已建立", in_transit: "退貨包裹運送中",
+  awaiting_seller_pickup: "已到店，待賣家取件", received: "賣家已取件", failed: "退貨物流異常",
+};
+
 const queue = (delivery: boolean) =>
   delivery ? "/api/admin/delivery-exceptions" : "/api/admin/payment-exceptions";
 const source = (row: Case) =>
@@ -40,6 +48,7 @@ type Case = {
   assigneeId?: string;
   history?: { actor: string; at: string; note: string }[];
   orderStatus: string;
+  tracking?: { status: string; providerCode: string | null; lastPolledAt: string | null } | null;
   tradeNo: string;
   merchantTradeNo: string;
   amount: number;
@@ -124,6 +133,11 @@ function Review({
   const details = [
     ["買家", row.buyer || "未提供"],
     ["訂單狀態", row.orderStatus],
+    ...(delivery && row.tracking ? [
+      ["最新物流狀態", shipmentLabels[row.tracking.status] ?? row.tracking.status],
+      ["綠界狀態碼", row.tracking.providerCode || "尚未取得"],
+      ["上次輪詢", row.tracking.lastPolledAt ? time(row.tracking.lastPolledAt) : "尚無輪詢紀錄"],
+    ] : []),
     ["異常類型", reason(row)],
     ["處理人", row.assigneeId ?? "未認領"],
     ["偵測時間", time(row.detectedAt)],
@@ -429,7 +443,7 @@ export function PaymentExceptionsPage({ delivery = false }: { delivery?: boolean
       {selected && (
         <Review
           delivery={delivery}
-          row={selected}
+          row={delivery ? data?.items.find(item => item.id === selected.id) ?? selected : selected}
           close={() => setSelected(null)}
           done={() => {
             setSelected(null);

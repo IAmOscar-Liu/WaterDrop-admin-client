@@ -89,6 +89,7 @@ it("searches resolved cases and displays the saved review read-only", async () =
 it("checks a delivery without resolving or changing the order", async () => {
   const request = vi.spyOn(api, "request").mockResolvedValueOnce({
     items: [{ id: "parcel", source: "return", category: "取消後仍寄件", orderId: "order",
+      tracking: { status: "in_transit", providerCode: "2068", lastPolledAt: null },
       merchantTradeNo: "RFD1", tradeNo: "998", detectedAt: "2026-12-23T00:00:00Z" }],
     total: 1, pageSize: 20,
   }).mockResolvedValueOnce({status: "2067 已取貨"});
@@ -97,6 +98,9 @@ it("checks a delivery without resolving or changing the order", async () => {
   </QueryClientProvider>);
   const user = userEvent.setup();
   await user.click(await screen.findByText("核對物流"));
+  expect(screen.getByText("退貨包裹運送中")).toBeInTheDocument();
+  expect(screen.getByText("2068")).toBeInTheDocument();
+  expect(screen.getByText("尚無輪詢紀錄")).toBeInTheDocument();
   await user.click(screen.getByText("查詢綠界狀態"));
   expect(await screen.findByText(/2067 已取貨/)).toBeInTheDocument();
   expect(request).toHaveBeenLastCalledWith("/api/admin/delivery-exceptions/parcel/query",
@@ -143,4 +147,25 @@ it("refreshes the logistics list and badge together without a reload", async () 
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("updates an open outbound review from the queue without querying ECPay", async () => {
+  const client = new QueryClient();
+  const result = (status: string) => ({
+    items: [{ id: "out", source: "outbound", detectedAt: "2026-12-23T00:00:00Z",
+      tracking: { status, providerCode: null, lastPolledAt: "2026-12-23T02:35:00Z" } }],
+    total: 1, pageSize: 20,
+  });
+  const request = vi.spyOn(api, "request").mockResolvedValueOnce(result("shipped"))
+    .mockResolvedValue(result("ready_for_pickup"));
+  render(<QueryClientProvider client={client}>
+    <MemoryRouter><PaymentExceptionsPage delivery /></MemoryRouter>
+  </QueryClientProvider>);
+  await userEvent.setup().click(await screen.findByText("核對物流"));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText("已出貨")).toBeInTheDocument();
+  expect(dialog.getByText(/10:35/)).toBeInTheDocument();
+  await act(async () => { await client.refetchQueries(); });
+  expect(await dialog.findByText("待買家取件")).toBeInTheDocument();
+  expect(request.mock.calls.every(([path]) => !String(path).endsWith("/query"))).toBe(true);
 });
