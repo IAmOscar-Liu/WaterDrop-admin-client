@@ -104,6 +104,17 @@ describe("水滴客服", () => {
     });
     expect((form.get("files") as File).name).toBe("文件.txt");
   });
+  it("keeps the focused composer after keyboard and button submission", async () => {
+    const { user, input } = await setup();
+    await user.type(input, "您好{Enter}");
+    await waitFor(() => expect(input).toHaveValue(""));
+    expect(input).toHaveFocus();
+    await user.type(input, "謝謝");
+    await user.click(screen.getByRole("button", { name: "傳送" }));
+    await waitFor(() => expect(input).toHaveValue(""));
+    expect(input).toHaveFocus();
+  });
+
   it("retains a failed draft and reuses the send ID on retry", async () => {
     const { user, request, input } = await setup(undefined, true);
     await user.type(input, "您好{Enter}");

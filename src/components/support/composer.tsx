@@ -138,7 +138,7 @@ export function Composer({
         placeholder="輸入訊息，Shift + Enter 換行"
         rows={2}
         maxLength={10000}
-        disabled={busy}
+        readOnly={busy}
         ref={input}
         value={text}
         onChange={(e) => {
@@ -202,7 +202,14 @@ export function Composer({
             最多 20 個附件，共 50 MB
           </span>
         )}
-        <Button className="ml-auto" disabled={disabled} type="submit">
+        <Button
+          className="ml-auto"
+          disabled={disabled}
+          type="submit"
+          onMouseDown={(event) => {
+            if (document.activeElement === input.current) event.preventDefault();
+          }}
+        >
           <SendHorizontal />
           {busy
             ? "傳送中…"
