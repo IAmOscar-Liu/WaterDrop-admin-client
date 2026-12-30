@@ -1,3 +1,4 @@
+import { Pagination, RefreshButton } from "@/components/list-controls";
 import { StatusTabs, type Counts } from "@/components/status-count";
 import { useQueueStatus } from "@/lib/use-queue-status";
 import { useState } from "react";
@@ -321,13 +322,14 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
 export function BuyerTransfersPage() {
   const [tab, setTab] = useQueueStatus(tabs, "review");
   const [search, setSearch] = useState("");
+  const [size, setSize] = useState(20);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Transfer>();
   const query = useQuery({
-    queryKey: [path, tab, search, page],
+    queryKey: [path, tab, search, page, size],
     queryFn: ({ signal }) =>
       api.request<{ items: Transfer[]; hasMore: boolean; counts?: Counts }>(
-        path + "?" + new URLSearchParams({ tab, search, page: String(page) }),
+        path + "?" + new URLSearchParams({ tab, search, page: String(page), limit: String(size) }),
         { signal },
       ),
     refetchInterval: 2500,
@@ -336,7 +338,7 @@ export function BuyerTransfersPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-xl font-semibold">轉帳管理</h2>
+        <div className="flex items-center justify-between"><h2 className="text-xl font-semibold">轉帳管理</h2><RefreshButton queries={[query]} /></div>
         <p className="mt-1 text-sm text-slate-500">
           {__API_ENV__ === "stg"
             ? "銀行轉帳請先人工匯款成功再核准。信用卡核准後會送出綠界正式刷退。"
@@ -399,15 +401,7 @@ export function BuyerTransfersPage() {
           </p>
         )}
       </div>
-      <div className="flex items-center justify-end gap-3">
-        <Button variant="outline" disabled={page === 1} onClick={() => setPage(page - 1)}>
-          上一頁
-        </Button>
-        {page}
-        <Button variant="outline" disabled={!query.data?.hasMore} onClick={() => setPage(page + 1)}>
-          下一頁
-        </Button>
-      </div>
+      <Pagination total={query.data?.counts?.[tab] ?? rows.length} page={page} size={size} onPage={setPage} onSize={setSize} />
       {selected && (
         <Review
           key={selected.id}

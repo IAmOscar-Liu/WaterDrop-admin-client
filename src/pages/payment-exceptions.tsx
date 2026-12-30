@@ -1,9 +1,10 @@
+import { Pagination, RefreshButton } from "@/components/list-controls";
 import { StatusTabs, type Counts } from "@/components/status-count";
 import { useQueueStatus } from "@/lib/use-queue-status";
 import { exceptionQueue } from "@/lib/exception-queue";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, RefreshCw, Search } from "lucide-react";
+import { CircleCheck, Search } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import {
@@ -293,10 +294,11 @@ export function PaymentExceptionsPage({ delivery = false }: { delivery?: boolean
   const [status, setStatus] = useQueueStatus(tabs, "new");
   const [input, setInput] = useState("");
   const [search, setSearch] = useState("");
+  const [size, setSize] = useState(20);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Case | null>(null);
   const [message, setMessage] = useState("");
-  const query = useQuery(exceptionQueue<Result>(endpoint, status, page, search));
+  const query = useQuery(exceptionQueue<Result>(endpoint, status, page, search, size));
   const { data } = query;
   return (
     <div className="space-y-5">
@@ -309,10 +311,7 @@ export function PaymentExceptionsPage({ delivery = false }: { delivery?: boolean
               : "綠界確認付款並完成入帳後，系統會自動結案買家申請的查核。其他異常請人工核對。"}
           </p>
         </div>
-        <Button variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}>
-          <RefreshCw className={query.isFetching ? "animate-spin" : ""} />
-          重新整理
-        </Button>
+        <RefreshButton queries={[query]} />
       </div>
       {message && (
         <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
@@ -421,21 +420,7 @@ export function PaymentExceptionsPage({ delivery = false }: { delivery?: boolean
                   ))}
                 </ul>
               )}
-              <footer className="flex items-center justify-between border-t border-slate-100 p-4 text-sm text-slate-500">
-                共 {data.total} 筆 · 第 {page} 頁
-                <div className="flex gap-2">
-                  <Button variant="outline" disabled={page === 1} onClick={() => setPage(page - 1)}>
-                    上一頁
-                  </Button>
-                  <Button
-                    variant="outline"
-                    disabled={page * data.pageSize >= data.total}
-                    onClick={() => setPage(page + 1)}
-                  >
-                    下一頁
-                  </Button>
-                </div>
-              </footer>
+              <Pagination total={data.total} page={page} size={size} onPage={setPage} onSize={setSize} />
             </>
           )
         )}

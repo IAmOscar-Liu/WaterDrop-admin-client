@@ -1,3 +1,4 @@
+import { Pagination, RefreshButton } from "@/components/list-controls";
 import { StatusTabs, type Counts } from "@/components/status-count";
 import { Badge } from "@/components/ui/badge";
 import { RotateCcw, ShoppingBag, Store, Truck, Monitor } from "lucide-react";
@@ -7,7 +8,6 @@ import { ProductDetails, type Product } from "./category-products";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  RefreshCw,
   Search,
   CalendarClock,
   CircleCheck,
@@ -35,9 +35,9 @@ import {
 } from "@/components/ui/dialog";
 
 const states = {
+  paid: "已付款",
   pending: "待付款",
   "payment-processing": "付款處理中",
-  paid: "已付款",
   failed: "付款失敗",
   expired: "已逾期",
   canceled: "已取消",
@@ -548,6 +548,7 @@ export function OrdersPage() {
   const status = params.get("status") ?? "";
   const valid = status === "all" || Object.hasOwn(states, status);
   const applied = valid ? status : "paid";
+  const [size, setSize] = useState(20);
   const page = Math.max(1, Number.parseInt(params.get("page") ?? "1", 10) || 1);
   const selected = params.get("orderId");
   const product = params.get("productId");
@@ -568,10 +569,10 @@ export function OrdersPage() {
   const setPage = (n: number) => change("page", String(n));
   const select = (id: string) => change("orderId", id);
   const query = useQuery({
-    queryKey: ["orders", "list", filters, page],
+    queryKey: ["orders", "list", filters, page, size],
     queryFn: ({ signal }) =>
       api.request<List>(
-        endpoint + "list?page=" + page + "&limit=20&order=desc" + filters,
+        endpoint + "list?page=" + page + "&limit=" + size + "&order=desc" + filters,
         { signal },
       ),
   });
@@ -590,14 +591,7 @@ export function OrdersPage() {
     <div className="space-y-5">
       <header className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">訂單管理</h1>
-        <Button
-          variant="outline"
-          disabled={query.isFetching}
-          onClick={() => void query.refetch()}
-        >
-          <RefreshCw />
-          重新整理
-        </Button>
+        <RefreshButton queries={[query]} />
       </header>
       <form
         key={formKey}
@@ -782,24 +776,7 @@ export function OrdersPage() {
               查無符合條件的訂單
             </p>
           )}
-          <footer className="flex items-center gap-3 border-t p-4">
-            <span className="mr-auto">共 {result.total} 筆</span>
-            <Button
-              variant="outline"
-              disabled={page <= 1}
-              onClick={() => setPage(page - 1)}
-            >
-              上一頁
-            </Button>
-            {page} / {result.totalPages || 1}
-            <Button
-              variant="outline"
-              disabled={page >= result.totalPages}
-              onClick={() => setPage(page + 1)}
-            >
-              下一頁
-            </Button>
-          </footer>
+          <Pagination total={result.total} page={page} size={size} onPage={setPage} onSize={setSize} />
         </section>
       )}
       {selected && product && (

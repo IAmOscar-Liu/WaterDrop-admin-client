@@ -1,3 +1,4 @@
+import { Pagination, RefreshButton } from "@/components/list-controls";
 import { StatusTabs, type Counts } from "@/components/status-count";
 import { missingImage, MediaVideo } from "@/components/media-fallback";
 import { ProductGallery } from "@/components/product-gallery";
@@ -5,7 +6,7 @@ import { SortHead, type Sort } from "@/components/sort-head";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { ArrowLeft, Search } from "lucide-react";
 import { categoryQuery } from "@/lib/categories";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -198,6 +199,7 @@ export function CategoryProductsPage() {
   const [selected, select] = useState<Product>();
   const categories = useQuery(categoryQuery);
   const category = categories.data?.find((c) => c.id === categoryId);
+  const [size, setSize] = useState(20);
   const page = Math.max(1, Math.floor(Number(params.get("page"))) || 1);
   const search = params.get("search")?.trim() || "";
   const filter = params.get("status");
@@ -227,14 +229,14 @@ export function CategoryProductsPage() {
     setParams(next);
   }
   const list = useQuery({
-    queryKey: ["category-products", categoryId, page, search, status, sort],
+    queryKey: ["category-products", categoryId, page, search, status, sort, size],
     enabled: !!category,
     staleTime: 0,
     queryFn: ({ signal }) => {
       const q = new URLSearchParams({
         categoryId: category!.id,
         page: String(page),
-        limit: "20",
+        limit: String(size),
       });
       if (sort) {
         q.set("sortBy", sort.key);
@@ -281,6 +283,7 @@ export function CategoryProductsPage() {
         <span className="rounded-full bg-slate-200 px-3 py-1 text-sm text-slate-700">
           共 {category.productCount} 件商品
         </span>
+        <div className="ml-auto"><RefreshButton queries={[categories, list]} /></div>
       </header>
       <section className="overflow-hidden rounded-2xl border bg-white shadow-sm">
         <form
@@ -411,28 +414,7 @@ export function CategoryProductsPage() {
                       : "此分類尚無商品"}
                 </p>
               )}
-              <footer className="flex flex-wrap items-center justify-end gap-3 border-t p-4 text-sm text-slate-600">
-                <span className="mr-auto">{data.total} 件商品</span>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label="上一頁"
-                  disabled={page === 1}
-                  onClick={() => navigate(page - 1)}
-                >
-                  <ChevronLeft />
-                </Button>
-                {page} / {Math.max(1, data.totalPages)}
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label="下一頁"
-                  disabled={page >= data.totalPages}
-                  onClick={() => navigate(page + 1)}
-                >
-                  <ChevronRight />
-                </Button>
-              </footer>
+              <Pagination total={data.total} page={page} size={size} onPage={navigate} onSize={setSize} unit="件商品" />
             </>
           )
         )}

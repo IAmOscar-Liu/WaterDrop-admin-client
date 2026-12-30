@@ -1,3 +1,4 @@
+import { RefreshButton } from "@/components/list-controls";
 import { categoryQuery, categoryKey as key } from "@/lib/categories";
 import { CategoryTable } from "@/components/category-table";
 import { useState } from "react";
@@ -5,7 +6,7 @@ import { arrayMove } from "@dnd-kit/sortable";
 import { CategoryBoard, type Category } from "@/components/category-board";
 import { useBeforeUnload, useBlocker } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, RefreshCw } from "lucide-react";
+import { Plus } from "lucide-react";
 import { api, ApiError, errorMessage } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -189,15 +190,7 @@ export function CategoriesPage() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label="重新整理"
-            disabled={busy || !!draft || query.isFetching}
-            onClick={() => query.refetch()}
-          >
-            <RefreshCw />
-          </Button>
+          <RefreshButton queries={[query]} disabled={busy || !!draft} />
           <Button
             disabled={busy || !!draft}
             onClick={() => open({ mode: "create" })}

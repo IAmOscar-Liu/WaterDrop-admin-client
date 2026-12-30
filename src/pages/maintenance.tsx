@@ -187,10 +187,11 @@ export function MaintenancePage() {
           </div>
           <button
             className="flex items-center gap-2 text-sm text-slate-200 hover:text-white"
+            disabled={query.isFetching}
             onClick={() => query.refetch()}
           >
-            <RefreshCw className="size-4" />
-            更新於 {display(data.serverTime).slice(-5)}
+            <RefreshCw className={query.isFetching ? "size-4 animate-spin" : "size-4"} />
+            重新整理 · 更新於 {display(data.serverTime).slice(-5)}
           </button>
         </div>
         <dl className="mt-6 grid gap-4 border-t border-white/15 pt-5 sm:grid-cols-3">

@@ -1,3 +1,4 @@
+import { Pagination, RefreshButton } from "@/components/list-controls";
 import { StatusCount } from "@/components/status-count";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,8 +14,6 @@ import {
   LoaderCircle,
   FileUp,
   Search,
-  ChevronLeft,
-  ChevronRight,
   History,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -93,6 +92,7 @@ function StatusBadge({
 export function ConsentPage() {
   const query = useQueryClient();
   const [filter, setFilter] = useState<VersionFilter>("all");
+  const [size, setSize] = useState(20);
   const [page, setPage] = useState(1);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [preview, setPreview] = useState<ConsentVersion | null>(null);
@@ -142,8 +142,8 @@ export function ConsentPage() {
     queryFn: ({ signal }) => consentApi.policy(signal),
   });
   const versions = useQuery({
-    queryKey: ["consent", "versions", page, filter],
-    queryFn: ({ signal }) => consentApi.versions(page, filter, signal),
+    queryKey: ["consent", "versions", page, filter, size],
+    queryFn: ({ signal }) => consentApi.versions(page, filter, signal, size),
   });
   const invalidate = () => query.invalidateQueries({ queryKey: ["consent"] });
   const mutation = useMutation({
@@ -194,6 +194,7 @@ export function ConsentPage() {
             管理版本、預覽內容，並決定何時要求用戶重新同意。
           </p>
         </div>
+        <div className="flex flex-wrap gap-2">
         <Button
           className="h-10 gap-2 px-4"
           onClick={() => setUploadOpen(true)}
@@ -202,6 +203,8 @@ export function ConsentPage() {
           <Upload className="size-4" />
           上傳新版本
         </Button>
+        <RefreshButton queries={[policy, versions]} />
+        </div>
       </div>
       {notice && <Feedback {...notice} onDismiss={() => setNotice(null)} />}
       {policy.isPending ? (
@@ -468,34 +471,7 @@ export function ConsentPage() {
                 ))}
               </TableBody>
             </Table>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-6 py-4 text-sm text-slate-500">
-              <span>共 {versions.data.total} 個版本</span>
-              <div className="flex items-center gap-3">
-                <span className="tabular-nums">
-                  第 {page} / {Math.max(1, versions.data.totalPages)} 頁
-                </span>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label="上一頁"
-                  disabled={page === 1 || versions.isFetching}
-                  onClick={() => setPage(page - 1)}
-                >
-                  <ChevronLeft />
-                </Button>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  aria-label="下一頁"
-                  disabled={
-                    page >= versions.data.totalPages || versions.isFetching
-                  }
-                  onClick={() => setPage(page + 1)}
-                >
-                  <ChevronRight />
-                </Button>
-              </div>
-            </div>
+            <Pagination total={versions.data.total} page={page} size={size} onPage={setPage} onSize={setSize} unit="個版本" />
           </>
         )}
       </div>

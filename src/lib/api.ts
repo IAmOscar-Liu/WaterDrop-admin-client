@@ -207,9 +207,9 @@ export const api = new ApiClient();
 export const consentApi = {
   policy: (signal?: AbortSignal) =>
     api.request<ConsentPolicy>("/api/admin/user-consent", { signal }),
-  versions: (page: number, status: VersionFilter, signal?: AbortSignal) =>
+  versions: (page: number, status: VersionFilter, signal?: AbortSignal, limit = 10) =>
     api.request<VersionPage>(
-      `/api/admin/user-consent/versions?page=${page}&limit=10${status === "all" ? "" : `&status=${status}`}`,
+      `/api/admin/user-consent/versions?page=${page}&limit=${limit}${status === "all" ? "" : `&status=${status}`}`,
       { signal },
     ),
   preview: (id: string, signal?: AbortSignal) =>

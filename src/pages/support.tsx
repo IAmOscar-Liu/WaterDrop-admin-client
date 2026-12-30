@@ -1,7 +1,8 @@
+import { RefreshButton } from "@/components/list-controls";
 import { useSupport, UnreadBadge } from "@/components/support/unread";
 import { useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { MessagesSquare, RefreshCw, Search } from "lucide-react";
+import { MessagesSquare, Search } from "lucide-react";
 import { api } from "@/lib/api";
 import {
   customer,
@@ -49,7 +50,7 @@ export function SupportPage() {
         className={`w-full min-w-0 flex-col border-r lg:flex lg:w-[32%] lg:min-w-64 lg:max-w-96 ${current ? "hidden" : "flex"}`}
       >
         <div className="space-y-3 border-b p-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-semibold">
               客服對話{" "}
               <span className="text-sm text-slate-500">
@@ -62,14 +63,7 @@ export function SupportPage() {
               />
               {live ? "即時連線" : "定時更新"}
             </span>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="重新整理"
-              onClick={() => list.refetch()}
-            >
-              <RefreshCw />
-            </Button>
+            <RefreshButton queries={[list]} />
           </div>
           <label className="flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-slate-500">
             <Search className="size-4" />

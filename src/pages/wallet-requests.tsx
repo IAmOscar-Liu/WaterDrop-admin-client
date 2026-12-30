@@ -1,9 +1,10 @@
+import { Pagination, RefreshButton } from "@/components/list-controls";
 import { StatusCount } from "@/components/status-count";
 import { useQueueStatus } from "@/lib/use-queue-status";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { RefreshCw, Search, ArrowDownLeft, ArrowUpRight } from "lucide-react";
+import { Search, ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { dateTime } from "@/lib/format";
 import {
   amounts,
@@ -23,6 +24,7 @@ export function WalletRequests({ direction }: { direction: Direction }) {
   const [params, setParams] = useSearchParams();
   const [row, select] = useState<WalletRow>();
   const [message, setMessage] = useState("");
+  const [size, setSize] = useState(20);
   const page = Math.max(1, parseInt(params.get("page") || "1", 10) || 1);
   const tabs = { ...statuses, all: "全部紀錄" };
   const [status] = useQueueStatus(
@@ -30,7 +32,7 @@ export function WalletRequests({ direction }: { direction: Direction }) {
     "pending",
     deposit ? "processing" : undefined,
   );
-  const filters: Record<string, string> = { page: String(page), limit: "20" };
+  const filters: Record<string, string> = { page: String(page), limit: String(size) };
   if (status !== "all") filters.status = status;
   for (const key of ["seller", "search", "wallet"])
     if (params.get(key)) filters[key] = params.get(key)!;
@@ -57,14 +59,7 @@ export function WalletRequests({ direction }: { direction: Direction }) {
               : "請依申請詳情核對付款方式與金額，確認付款紀錄後再結案。"}
           </p>
         </div>
-        <Button
-          variant="outline"
-          onClick={() => void q.refetch()}
-          disabled={q.isFetching}
-        >
-          <RefreshCw />
-          重新整理
-        </Button>
+        <RefreshButton queries={[q]} />
       </header>
       <form
         key={params.toString()}
@@ -231,24 +226,7 @@ export function WalletRequests({ direction }: { direction: Direction }) {
               目前沒有符合條件的申請
             </p>
           )}
-          <footer className="flex items-center gap-3 border-t p-4">
-            <span className="mr-auto">共 {data.total} 筆</span>
-            <Button
-              variant="outline"
-              disabled={page <= 1}
-              onClick={() => update("page", String(page - 1))}
-            >
-              上一頁
-            </Button>
-            {page} / {data.totalPages || 1}
-            <Button
-              variant="outline"
-              disabled={page >= data.totalPages}
-              onClick={() => update("page", String(page + 1))}
-            >
-              下一頁
-            </Button>
-          </footer>
+          <Pagination total={data.total} page={page} size={size} onPage={n => update("page", String(n))} onSize={setSize} />
         </section>
       )}
       {row && (
