@@ -1,3 +1,4 @@
+import { StatusTabs, type Counts } from "@/components/status-count";
 import { useQueueStatus } from "@/lib/use-queue-status";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -5,7 +6,7 @@ import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
-import { transferPath as path, TransferReviewCount } from "@/components/transfer-review-count";
+import { transferPath as path } from "@/components/transfer-review-count";
 
 const tabs = { review: "待我處理", processing: "處理中", issues: "待查核", all: "全部紀錄" };
 const labels = {
@@ -325,7 +326,7 @@ export function BuyerTransfersPage() {
   const query = useQuery({
     queryKey: [path, tab, search, page],
     queryFn: ({ signal }) =>
-      api.request<{ items: Transfer[]; hasMore: boolean }>(
+      api.request<{ items: Transfer[]; hasMore: boolean; counts?: Counts }>(
         path + "?" + new URLSearchParams({ tab, search, page: String(page) }),
         { signal },
       ),
@@ -343,19 +344,8 @@ export function BuyerTransfersPage() {
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {Object.entries(tabs).map(([key, title]) => (
-          <Button
-            key={key}
-            variant={tab === key ? "default" : "outline"}
-            onClick={() => {
-              setPage(1);
-              setTab(key);
-            }}
-          >
-            {title}
-            {key === "review" && <TransferReviewCount />}
-          </Button>
-        ))}
+        <StatusTabs label="轉帳狀態" tabs={tabs} active={tab} counts={query.data?.counts}
+          onChange={key => { setPage(1); setTab(key); }} />
         <input
           type="search"
           placeholder="搜尋單號、賣家或買家"

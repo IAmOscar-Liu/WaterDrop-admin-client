@@ -325,7 +325,7 @@ describe("分類商品", () => {
     await user.click(button("下一頁"));
     await screen.findByText("紅茶");
     expect(screen.getByText("賣家：未設定名稱")).toBeVisible();
-    await user.selectOptions(screen.getByLabelText("商品狀態"), "inactive");
+    await user.click(button("下架"));
     await screen.findByText("綠茶");
     await user.type(
       screen.getByPlaceholderText("搜尋商品名稱或描述"),

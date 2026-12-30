@@ -24,6 +24,7 @@ export interface ConsentPolicy {
 }
 export interface VersionPage {
   versions: ConsentVersion[];
+  counts?: Record<string, number>;
   page: number;
   limit: number;
   total: number;

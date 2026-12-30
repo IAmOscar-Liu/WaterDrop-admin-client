@@ -1,3 +1,4 @@
+import { StatusTabs, type Counts } from "@/components/status-count";
 import { useQueueStatus } from "@/lib/use-queue-status";
 import { exceptionQueue } from "@/lib/exception-queue";
 import { useState } from "react";
@@ -46,7 +47,7 @@ type Case = {
   resolvedAt: string | null;
   resolution: string | null;
 };
-type Result = { items: Case[]; total: number; pageSize: number };
+type Result = { counts?: Counts; items: Case[]; total: number; pageSize: number };
 const tabs = { new: "待我處理", open: "未結案", assigned: "處理中", resolved: "已結案", all: "全部" };
 const date = new Intl.DateTimeFormat("zh-TW", {
   timeZone: "Asia/Taipei",
@@ -306,22 +307,8 @@ export function PaymentExceptionsPage({ delivery = false }: { delivery?: boolean
       )}
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
-          <div className="flex gap-1 rounded-lg bg-slate-100 p-1">
-            {(Object.keys(tabs) as (keyof typeof tabs)[]).map((key) => (
-              <Button
-                key={key}
-                variant={status === key ? "default" : "ghost"}
-                aria-pressed={status === key}
-                onClick={() => {
-                  setStatus(key);
-                  setPage(1);
-                  setMessage("");
-                }}
-              >
-                {tabs[key]}
-              </Button>
-            ))}
-          </div>
+          <StatusTabs label="異常狀態" tabs={tabs} active={status} counts={data?.counts}
+            onChange={key => { setStatus(key); setPage(1); setMessage(""); }} />
           <form
             className="flex w-full gap-2 sm:w-96"
             onSubmit={(e) => {

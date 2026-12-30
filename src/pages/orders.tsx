@@ -1,3 +1,4 @@
+import { StatusTabs, type Counts } from "@/components/status-count";
 import { Badge } from "@/components/ui/badge";
 import { RotateCcw, ShoppingBag, Store, Truck, Monitor } from "lucide-react";
 import { missingImage } from "@/components/media-fallback";
@@ -30,6 +31,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 
 const states = {
@@ -67,7 +69,9 @@ type Order = {
   user?: { id: string; name?: string; email?: string };
   items: {
     id: string;
+    deliveryId?: string | null;
     productNameAtSale: string;
+    seller?: { id: string; name: string } | null;
     productId: string;
     product?: { images?: string[] };
     quantity: number;
@@ -91,7 +95,12 @@ type Order = {
   transactionFee: number;
   totalAmount: number;
 };
-type List = { orders: Order[]; total: number; totalPages: number };
+type List = {
+  counts?: Counts;
+  orders: Order[];
+  total: number;
+  totalPages: number;
+};
 const money = (value: number) =>
   "NT$ " + Number(value ?? 0).toLocaleString("zh-TW");
 const payment = (order: Order) =>
@@ -237,7 +246,93 @@ const stores: Record<string, string> = {
   HILIFE: "萊爾富",
 };
 
-function Shipment({ delivery: d }: { delivery: Order["deliveries"][number] }) {
+function OrderItems({ items }: { items: Order["items"] }) {
+  const [params] = useSearchParams();
+  return (
+    <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50">
+      {items.map((item) => (
+        <div
+          key={item.id}
+          className="flex items-center gap-3 px-3 py-3 sm:px-4"
+        >
+          <ItemPhoto item={item} />
+          <div className="min-w-0 flex-1">
+            {item.seller && (
+              <div
+                className="mb-1 flex items-center gap-1 text-xs text-slate-600"
+                title={item.seller.id}
+              >
+                <Store className="size-3.5 shrink-0" />
+                <span className="truncate">{item.seller.name}</span>
+              </div>
+            )}
+            <Link
+              className="font-semibold break-words text-blue-700 underline-offset-4 hover:underline focus-visible:underline"
+              to={
+                "?" +
+                new URLSearchParams({
+                  ...Object.fromEntries(params),
+                  productId: item.productId,
+                })
+              }
+            >
+              {item.productNameAtSale}
+            </Link>
+            {(item.variantAtSale?.name || !!item.refundItems?.length) && (
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                {item.variantAtSale?.name && (
+                  <span className="break-all">{item.variantAtSale.name}</span>
+                )}
+                {item.refundItems?.map((r) => (
+                  <Badge
+                    key={r.id}
+                    variant="outline"
+                    className={
+                      r.status === "completed"
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                        : r.status === "rejected"
+                          ? "border-rose-200 bg-rose-50 text-rose-800"
+                          : r.status === "cancelled"
+                            ? "border-slate-200 bg-slate-100 text-slate-600"
+                            : "border-amber-200 bg-amber-50 text-amber-800"
+                    }
+                  >
+                    {r.status === "completed" ? (
+                      <CircleCheck aria-hidden />
+                    ) : (
+                      <RotateCcw aria-hidden />
+                    )}
+                    退款 · {refunds[r.status] ?? r.status}
+                  </Badge>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="shrink-0 text-right tabular-nums">
+            <p className="font-semibold text-slate-900">
+              {money(item.unitPriceAtSale)}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">數量：{item.quantity}</p>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Shipment({
+  delivery: d,
+  items,
+}: {
+  delivery: Order["deliveries"][number];
+  items: Order["items"];
+}) {
+  const sellers = new Map<string, string>();
+  const lines = items.filter((item) => item.deliveryId === d.id);
+  const quantity = lines.reduce((sum, item) => sum + item.quantity, 0);
+  for (const item of lines) {
+    if (item.seller) sellers.set(item.seller.id, item.seller.name);
+  }
   const brand =
     stores[d.LogisticsSubType?.trim().toUpperCase().replace(/C2C$/, "") ?? ""];
   const cvs = !!brand || d.LogisticsType === "CVS";
@@ -271,6 +366,42 @@ function Shipment({ delivery: d }: { delivery: Order["deliveries"][number] }) {
           {shipping[d.status] ?? d.status}
         </Badge>
       </div>
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-baseline gap-3">
+          <span className="shrink-0 text-slate-500">店家</span>
+          <span className="min-w-0 break-words font-medium">
+            {Array.from(sellers.values()).join("、") || "—"}
+          </span>
+        </div>
+        <Dialog>
+          <DialogTrigger asChild>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="shrink-0 bg-white text-blue-700"
+              disabled={!lines.length}
+            >
+              <ShoppingBag aria-hidden />
+              {lines.length ? `查看商品（${quantity} 件）` : "無關聯商品"}
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-h-[85vh] overflow-y-auto text-sm sm:max-w-xl">
+            <DialogHeader>
+              <DialogTitle>運單商品</DialogTitle>
+              <DialogDescription className="break-words">
+                {label} · {d.merchantTradeNo || d.id} · 共 {quantity} 件
+              </DialogDescription>
+            </DialogHeader>
+            {d.RtnMsg && (
+              <p className="break-words rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-900">
+                {d.RtnMsg}
+              </p>
+            )}
+            <OrderItems items={lines} />
+          </DialogContent>
+        </Dialog>
+      </div>
       <div className="mt-2 flex items-center gap-3">
         <span className="shrink-0 text-slate-500">
           {d.merchantTradeNo ? "物流單號" : "運單 ID"}
@@ -280,9 +411,6 @@ function Shipment({ delivery: d }: { delivery: Order["deliveries"][number] }) {
           value={d.merchantTradeNo || d.id}
         />
       </div>
-      {d.RtnMsg && (
-        <p className="mt-1 break-words text-xs text-slate-600">{d.RtnMsg}</p>
-      )}
     </div>
   );
 }
@@ -294,7 +422,6 @@ function Details({ id, close }: { id: string; close: () => void }) {
       api.request<Order>(endpoint + encodeURIComponent(id), { signal }),
   });
   const o = query.data;
-  const [params] = useSearchParams();
   return (
     <Dialog
       open
@@ -370,70 +497,7 @@ function Details({ id, close }: { id: string; close: () => void }) {
                 <ShoppingBag aria-hidden className="size-4 text-blue-700" />
                 訂購商品
               </h3>
-              <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50">
-                {o.items.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center gap-3 px-3 py-3 sm:px-4"
-                  >
-                    <ItemPhoto item={item} />
-                    <div className="min-w-0 flex-1">
-                      <Link
-                        className="font-semibold break-words text-blue-700 underline-offset-4 hover:underline focus-visible:underline"
-                        to={
-                          "?" +
-                          new URLSearchParams({
-                            ...Object.fromEntries(params),
-                            productId: item.productId,
-                          })
-                        }
-                      >
-                        {item.productNameAtSale}
-                      </Link>
-                      {(item.variantAtSale?.name ||
-                        !!item.refundItems?.length) && (
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                          {item.variantAtSale?.name && (
-                            <span className="break-all">
-                              {item.variantAtSale.name}
-                            </span>
-                          )}
-                          {item.refundItems?.map((r) => (
-                            <Badge
-                              key={r.id}
-                              variant="outline"
-                              className={
-                                r.status === "completed"
-                                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                                  : r.status === "rejected"
-                                    ? "border-rose-200 bg-rose-50 text-rose-800"
-                                    : r.status === "cancelled"
-                                      ? "border-slate-200 bg-slate-100 text-slate-600"
-                                      : "border-amber-200 bg-amber-50 text-amber-800"
-                              }
-                            >
-                              {r.status === "completed" ? (
-                                <CircleCheck aria-hidden />
-                              ) : (
-                                <RotateCcw aria-hidden />
-                              )}
-                              退款 · {refunds[r.status] ?? r.status}
-                            </Badge>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    <div className="shrink-0 text-right tabular-nums">
-                      <p className="font-semibold text-slate-900">
-                        {money(item.unitPriceAtSale)}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        數量：{item.quantity}
-                      </p>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <OrderItems items={o.items} />
             </section>
             <div className="space-y-1 rounded-xl bg-slate-50 p-4 tabular-nums">
               <p className="flex justify-between">
@@ -469,7 +533,7 @@ function Details({ id, close }: { id: string; close: () => void }) {
                 <p className="text-slate-500">尚無運單</p>
               )}
               {o.deliveries.map((d) => (
-                <Shipment key={d.id} delivery={d} />
+                <Shipment key={d.id} delivery={d} items={o.items} />
               ))}
             </section>
           </>
@@ -488,11 +552,12 @@ export function OrdersPage() {
   const selected = params.get("orderId");
   const product = params.get("productId");
   const filter = new URLSearchParams();
-  if (applied !== "all") filter.set("status", applied);
-  for (const key of ["merchantTradeNo", "startDate", "endDate"]) {
+  for (const key of ["merchantTradeNo", "seller", "startDate", "endDate"]) {
     const value = params.get(key);
     if (value) filter.set(key, value);
   }
+  const formKey = filter.toString();
+  if (applied !== "all") filter.set("status", applied);
   const filters = "&" + filter.toString();
   function change(key: string, value: string) {
     const next = new URLSearchParams(params);
@@ -535,16 +600,17 @@ export function OrdersPage() {
         </Button>
       </header>
       <form
-        key={applied + filters}
+        key={formKey}
         className="flex flex-wrap items-end gap-3 rounded-xl border bg-white p-4 text-sm"
         onSubmit={(event) => {
           event.preventDefault();
           const form = new FormData(event.currentTarget);
           const params = new URLSearchParams();
           const term = String(form.get("term")).trim();
+          const seller = String(form.get("seller") ?? "").trim();
+          if (seller) params.set("seller", seller);
           if (term) params.set("merchantTradeNo", term);
-          if (form.get("status"))
-            params.set("status", String(form.get("status")));
+          params.set("status", applied);
           if (form.get("start"))
             params.set("startDate", form.get("start") + "T00:00:00+08:00");
           if (form.get("end"))
@@ -564,16 +630,15 @@ export function OrdersPage() {
             title="請輸入至少 4 碼單號開頭"
           />
         </label>
-        <label className="grid gap-1">
-          訂單狀態
-          <select className={field} name="status" defaultValue={applied}>
-            <option value="all">全部狀態</option>
-            {Object.entries(states).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
+        <label className="grid min-w-40 flex-1 gap-1">
+          店家
+          <input
+            className={field}
+            name="seller"
+            maxLength={120}
+            defaultValue={params.get("seller") ?? ""}
+            placeholder="店家名稱或 ID"
+          />
         </label>
         <label className="grid gap-1">
           下單起日
@@ -608,6 +673,18 @@ export function OrdersPage() {
           清除
         </Button>
       </form>
+      <StatusTabs
+        label="訂單狀態"
+        active={applied}
+        counts={result?.counts}
+        tabs={{ ...states, all: "全部狀態" }}
+        onChange={(value) => {
+          const next = new URLSearchParams(params);
+          next.set("status", value);
+          next.delete("page");
+          setParams(next);
+        }}
+      />
       {query.isError ? (
         <ErrorPanel error={query.error} onRetry={() => void query.refetch()} />
       ) : !result ? (
@@ -621,6 +698,7 @@ export function OrdersPage() {
                   {[
                     "訂單編號／下單時間",
                     "買家",
+                    "店家",
                     "商品",
                     "付款方式",
                     "應付金額",
@@ -645,6 +723,37 @@ export function OrdersPage() {
                     <td className="p-4">
                       {o.user?.name || "—"}
                       <p className="text-xs text-slate-500">{o.user?.email}</p>
+                    </td>
+                    <td className="p-4">
+                      <div className="grid justify-items-start gap-1">
+                        {Array.from(
+                          new Map(
+                            o.items.map(({ seller }) => [seller?.id, seller]),
+                          ).values(),
+                        ).map((store) =>
+                          store ? (
+                            <button
+                              type="button"
+                              key={store.id}
+                              title={store.name + " · " + store.id}
+                              aria-label={"篩選店家 " + store.name}
+                              className="flex max-w-44 items-center gap-1 text-blue-700 hover:underline"
+                              onClick={() => {
+                                const next = new URLSearchParams(params);
+                                next.set("seller", store.id);
+                                next.delete("page");
+                                setParams(next);
+                              }}
+                            >
+                              <Store className="size-4 shrink-0" />
+                              <span className="truncate">{store.name}</span>
+                            </button>
+                          ) : (
+                            <span key="unknown">—</span>
+                          ),
+                        )}
+                        {!o.items.length && "—"}
+                      </div>
                     </td>
                     <td
                       className="max-w-56 truncate p-4"

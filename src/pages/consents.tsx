@@ -1,3 +1,4 @@
+import { StatusCount } from "@/components/status-count";
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -338,6 +339,7 @@ export function ConsentPage() {
                 className={`rounded-md px-3 py-1.5 text-sm transition ${filter === item.value ? "bg-white font-medium text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-800"}`}
               >
                 {item.label}
+                <StatusCount value={versions.data?.counts?.[item.value]} />
               </button>
             ))}
           </div>

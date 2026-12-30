@@ -1,15 +1,11 @@
+import { StatusTabs, type Counts } from "@/components/status-count";
 import { missingImage, MediaVideo } from "@/components/media-fallback";
 import { ProductGallery } from "@/components/product-gallery";
 import { SortHead, type Sort } from "@/components/sort-head";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import {
-  ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
-  Search,
-} from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { categoryQuery } from "@/lib/categories";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -53,7 +49,12 @@ export type Product = {
   sellerId: string;
   seller?: { name: string | null } | null;
 };
-type Page = { products: Product[]; total: number; totalPages: number };
+type Page = {
+  counts?: Counts;
+  products: Product[];
+  total: number;
+  totalPages: number;
+};
 const currency = new Intl.NumberFormat("zh-TW", {
   style: "currency",
   currency: "TWD",
@@ -106,7 +107,12 @@ function ProductThumbnail({ product }: { product: Product }) {
       onError={() => fail(src)}
     />
   ) : (
-    <img src={missingImage} alt="無商品圖片" aria-label="無商品圖片" className="size-12 shrink-0 rounded-lg border object-contain" />
+    <img
+      src={missingImage}
+      alt="無商品圖片"
+      aria-label="無商品圖片"
+      className="size-12 shrink-0 rounded-lg border object-contain"
+    />
   );
 }
 
@@ -130,14 +136,28 @@ export function ProductDetails({
         <DialogDescription className="break-all">
           商品 ID　{p.id}
           <br />
-          {p.seller && <>賣家：{sellerName(p)}<br /></>}
+          {p.seller && (
+            <>
+              賣家：{sellerName(p)}
+              <br />
+            </>
+          )}
           賣家 ID　{p.sellerId}
         </DialogDescription>
-        {images.length ? <ProductGallery images={images} fail={fail} /> : (
-          <img src={missingImage} alt="無商品圖片" className="size-24 rounded-lg border object-contain" />
+        {images.length ? (
+          <ProductGallery images={images} fail={fail} />
+        ) : (
+          <img
+            src={missingImage}
+            alt="無商品圖片"
+            className="size-24 rounded-lg border object-contain"
+          />
         )}
         {p.advertisement?.video_url && (
-          <MediaVideo key={p.advertisement.video_url} src={p.advertisement.video_url} />
+          <MediaVideo
+            key={p.advertisement.video_url}
+            src={p.advertisement.video_url}
+          />
         )}
         <p className="whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">
           {p.description}
@@ -286,16 +306,6 @@ export function CategoryProductsPage() {
             <Search />
             搜尋
           </Button>
-          <select
-            className="h-9 rounded-lg border px-3 text-sm"
-            aria-label="商品狀態"
-            value={status}
-            onChange={(e) => navigate(1, search, e.target.value)}
-          >
-            <option value="">全部狀態</option>
-            <option value="active">上架</option>
-            <option value="inactive">下架</option>
-          </select>
           {(search || status || page > 1) && (
             <Button
               type="button"
@@ -306,6 +316,15 @@ export function CategoryProductsPage() {
             </Button>
           )}
         </form>
+        <div className="px-4 pb-4">
+          <StatusTabs
+            label="商品狀態"
+            tabs={{ all: "全部狀態", active: "上架", inactive: "下架" }}
+            counts={data?.counts}
+            active={status || "all"}
+            onChange={(key) => navigate(1, search, key === "all" ? "" : key)}
+          />
+        </div>
         {list.isPending ? (
           <Loading label="載入商品" />
         ) : list.error ? (

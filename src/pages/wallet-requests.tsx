@@ -1,3 +1,4 @@
+import { StatusCount } from "@/components/status-count";
 import { useQueueStatus } from "@/lib/use-queue-status";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -24,7 +25,11 @@ export function WalletRequests({ direction }: { direction: Direction }) {
   const [message, setMessage] = useState("");
   const page = Math.max(1, parseInt(params.get("page") || "1", 10) || 1);
   const tabs = { ...statuses, all: "全部紀錄" };
-  const [status] = useQueueStatus(tabs, "pending", deposit ? "processing" : undefined);
+  const [status] = useQueueStatus(
+    tabs,
+    "pending",
+    deposit ? "processing" : undefined,
+  );
   const filters: Record<string, string> = { page: String(page), limit: "20" };
   if (status !== "all") filters.status = status;
   for (const key of ["seller", "search", "wallet"])
@@ -128,18 +133,20 @@ export function WalletRequests({ direction }: { direction: Direction }) {
           .map(([key, label]) => (
             <Button
               key={key}
+              className="group gap-1"
               aria-pressed={status === key}
               variant={status === key ? "default" : "outline"}
               onClick={() => update("status", key)}
             >
               {label}
-              {data?.counts && (
-                <span className="opacity-80 tabular-nums">
-                  {key === "all"
+              <StatusCount
+                value={
+                  data?.counts &&
+                  (key === "all"
                     ? Object.values(data.counts).reduce((a, b) => a + b, 0)
-                    : data.counts[key as keyof typeof statuses]}
-                </span>
-              )}
+                    : data.counts[key as keyof typeof statuses])
+                }
+              />
             </Button>
           ))}
       </div>
