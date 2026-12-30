@@ -1,3 +1,4 @@
+import { missingImage, MediaVideo } from "@/components/media-fallback";
 import { ProductGallery } from "@/components/product-gallery";
 import { SortHead, type Sort } from "@/components/sort-head";
 import { useState } from "react";
@@ -7,7 +8,6 @@ import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
-  Package,
   Search,
 } from "lucide-react";
 import { categoryQuery } from "@/lib/categories";
@@ -40,7 +40,7 @@ type Variant = {
   status: Status;
   images?: string[] | null;
 };
-type Product = {
+export type Product = {
   id: string;
   name: string;
   images: string[] | null;
@@ -49,6 +49,7 @@ type Product = {
   availableStock: number;
   status: Status;
   variants: Variant[];
+  advertisement?: { video_url: string } | null;
   sellerId: string;
   seller?: { name: string | null } | null;
 };
@@ -105,14 +106,11 @@ function ProductThumbnail({ product }: { product: Product }) {
       onError={() => fail(src)}
     />
   ) : (
-    <Package
-      aria-label="無商品圖片"
-      className="size-12 shrink-0 rounded-lg bg-slate-100 p-3 text-slate-400"
-    />
+    <img src={missingImage} alt="無商品圖片" aria-label="無商品圖片" className="size-12 shrink-0 rounded-lg border object-contain" />
   );
 }
 
-function ProductDetails({
+export function ProductDetails({
   product: p,
   close,
 }: {
@@ -132,11 +130,15 @@ function ProductDetails({
         <DialogDescription className="break-all">
           商品 ID　{p.id}
           <br />
-          賣家：{sellerName(p)}
-          <br />
+          {p.seller && <>賣家：{sellerName(p)}<br /></>}
           賣家 ID　{p.sellerId}
         </DialogDescription>
-        {!!images.length && <ProductGallery images={images} fail={fail} />}
+        {images.length ? <ProductGallery images={images} fail={fail} /> : (
+          <img src={missingImage} alt="無商品圖片" className="size-24 rounded-lg border object-contain" />
+        )}
+        {p.advertisement?.video_url && (
+          <MediaVideo key={p.advertisement.video_url} src={p.advertisement.video_url} />
+        )}
         <p className="whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">
           {p.description}
         </p>

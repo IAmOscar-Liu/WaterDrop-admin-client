@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router-dom";
 import { QueueCount } from "@/components/layout";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
@@ -34,7 +35,7 @@ function setup(resolved = false, delivery = false) {
     .mockResolvedValue({ items: [row], pageSize: 20, total: 1 });
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <PaymentExceptionsPage delivery={delivery} />
+      <MemoryRouter><PaymentExceptionsPage delivery={delivery} /></MemoryRouter>
     </QueryClientProvider>,
   );
   return { user: userEvent.setup(), request };
@@ -92,7 +93,7 @@ it("checks a delivery without resolving or changing the order", async () => {
     total: 1, pageSize: 20,
   }).mockResolvedValueOnce({status: "2067 已取貨"});
   render(<QueryClientProvider client={new QueryClient()}>
-    <PaymentExceptionsPage delivery />
+    <MemoryRouter><PaymentExceptionsPage delivery /></MemoryRouter>
   </QueryClientProvider>);
   const user = userEvent.setup();
   await user.click(await screen.findByText("核對物流"));
@@ -130,7 +131,7 @@ it("refreshes the logistics list and badge together without a reload", async () 
     render(
       <QueryClientProvider client={new QueryClient()}>
         <aside><QueueCount to="/delivery-exceptions" /></aside>
-        <PaymentExceptionsPage delivery />
+        <MemoryRouter><PaymentExceptionsPage delivery /></MemoryRouter>
       </QueryClientProvider>,
     );
     await act(() => vi.advanceTimersByTimeAsync(100));

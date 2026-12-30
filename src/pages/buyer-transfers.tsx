@@ -1,3 +1,4 @@
+import { useQueueStatus } from "@/lib/use-queue-status";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -6,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 
 import { transferPath as path, TransferReviewCount } from "@/components/transfer-review-count";
 
-const tabs = { review: "待我審核", processing: "處理中", issues: "待查核", all: "全部紀錄" };
+const tabs = { review: "待我處理", processing: "處理中", issues: "待查核", all: "全部紀錄" };
 const labels = {
   review: "待審核",
   auto: "等待自動核准",
@@ -317,7 +318,7 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
 }
 
 export function BuyerTransfersPage() {
-  const [tab, setTab] = useState("review");
+  const [tab, setTab] = useQueueStatus(tabs, "review");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Transfer>();

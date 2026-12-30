@@ -1,3 +1,4 @@
+import { WalletRequests } from "@/pages/wallet-requests";
 import { BuyerTransfersPage } from "@/pages/buyer-transfers";
 import { PaymentExceptionsPage } from "@/pages/payment-exceptions";
 import React from "react";
@@ -40,9 +41,14 @@ const router = createBrowserRouter(
           })}
         />
         <Route path="/support" element={<SupportPage />} />
+        <Route path="/orders" lazy={async () => ({
+          Component: (await import("@/pages/orders")).OrdersPage,
+        })} />
         <Route path="/delivery-exceptions" element={<PaymentExceptionsPage key="delivery" delivery />} />
         <Route path="/payment-exceptions" element={<PaymentExceptionsPage />} />
         {(__API_ENV__ !== "stg" || import.meta.env.VITE_STG_TRANSFERS === "true") && <Route path="/buyer-transfers" element={<BuyerTransfersPage />} />}
+        <Route path="/deposits" element={<WalletRequests key="deposits" direction="deposit" />} />
+        <Route path="/withdrawals" element={<WalletRequests key="withdrawals" direction="withdrawal" />} />
         <Route path="/maintenance" element={<MaintenancePage />} />
         <Route path="/consents" element={<ConsentPage />} />
         <Route path="/" element={<Navigate to="/dashboard" replace />} />

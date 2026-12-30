@@ -1,0 +1,708 @@
+import { Badge } from "@/components/ui/badge";
+import { RotateCcw, ShoppingBag, Store, Truck, Monitor } from "lucide-react";
+import { missingImage } from "@/components/media-fallback";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { ProductDetails, type Product } from "./category-products";
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  RefreshCw,
+  Search,
+  CalendarClock,
+  CircleCheck,
+  CreditCard,
+  Landmark,
+  UserRound,
+  Mail,
+  Fingerprint,
+  ReceiptText,
+  Copy,
+  Check,
+  type LucideIcon,
+} from "lucide-react";
+import { api } from "@/lib/api";
+import { dateTime } from "@/lib/format";
+import { ErrorPanel, Loading } from "@/components/feedback";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+
+const states = {
+  pending: "待付款",
+  "payment-processing": "付款處理中",
+  paid: "已付款",
+  failed: "付款失敗",
+  expired: "已逾期",
+  canceled: "已取消",
+};
+const shipping: Record<string, string> = {
+  pending: "待出貨",
+  shipped: "已出貨",
+  ready_for_pickup: "待取貨",
+  delivered: "已送達",
+  returned: "已退回",
+  cancelled: "已取消",
+  exception: "物流異常",
+  unknown: "狀態不明",
+};
+const refunds: Record<string, string> = {
+  pending: "待審核",
+  processing: "處理中",
+  completed: "已完成",
+  rejected: "已駁回",
+  cancelled: "已取消",
+};
+type Order = {
+  id: string;
+  merchantTradeNo: string | null;
+  createdAt: string;
+  completedAt: string | null;
+  orderStatus: keyof typeof states;
+  orderPayment: "Credit" | "ATM";
+  user?: { id: string; name?: string; email?: string };
+  items: {
+    id: string;
+    productNameAtSale: string;
+    productId: string;
+    product?: { images?: string[] };
+    quantity: number;
+    unitPriceAtSale: number;
+    variantAtSale?: { name?: string };
+    variantImage?: string;
+    refundItems?: { id: string; status: string }[];
+  }[];
+  deliveries: {
+    id: string;
+    merchantTradeNo: string;
+    status: string;
+    LogisticsType?: string;
+    LogisticsSubType?: string;
+    RtnMsg?: string;
+  }[];
+  subTotal: number;
+  shippingCost: number;
+  shippingCostDeduction: number;
+  discountCoin: number;
+  transactionFee: number;
+  totalAmount: number;
+};
+type List = { orders: Order[]; total: number; totalPages: number };
+const money = (value: number) =>
+  "NT$ " + Number(value ?? 0).toLocaleString("zh-TW");
+const payment = (order: Order) =>
+  order.orderPayment === "ATM" ? "ATM 轉帳" : "信用卡";
+const field = "h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm";
+const endpoint = "/api/admin/order/";
+
+function Status({ status }: { status: Order["orderStatus"] }) {
+  const color =
+    status === "paid"
+      ? "bg-emerald-50 text-emerald-800"
+      : status === "pending" || status === "payment-processing"
+        ? "bg-amber-50 text-amber-800"
+        : "bg-slate-100 text-slate-600";
+  return (
+    <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${color}`}>
+      {states[status]}
+    </span>
+  );
+}
+
+function ProductView({ id, close }: { id: string; close: () => void }) {
+  const query = useQuery({
+    queryKey: ["order-product", id],
+    queryFn: ({ signal }) =>
+      api.request<Product>("/api/admin/product/" + encodeURIComponent(id), {
+        signal,
+      }),
+  });
+  if (query.data) return <ProductDetails product={query.data} close={close} />;
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <DialogContent>
+        <DialogTitle>商品詳情</DialogTitle>
+        <DialogDescription>商品 ID　{id}</DialogDescription>
+        {query.isError ? (
+          <ErrorPanel
+            error={query.error}
+            onRetry={() => void query.refetch()}
+          />
+        ) : (
+          <Loading label="正在載入商品" />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ItemPhoto({ item }: { item: Order["items"][number] }) {
+  const [index, setIndex] = useState(0);
+  // An unchanged src does not fire another error when the variant repeats a product URL.
+  const sources = [item.variantImage, ...(item.product?.images ?? [])]
+    .map((url) => url?.trim())
+    .filter(Boolean);
+  const src = [...new Set(sources)][index];
+  return (
+    <img
+      key={src || missingImage}
+      src={src || missingImage}
+      alt=""
+      referrerPolicy="no-referrer"
+      className="size-12 shrink-0 rounded-lg border border-slate-200 bg-white object-cover"
+      onError={src ? () => setIndex(index + 1) : undefined}
+    />
+  );
+}
+
+function CopyValue({ label, value }: { label: string; value: string }) {
+  const [feedback, setFeedback] = useState("");
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = window.setTimeout(() => setFeedback(""), 2000);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+  const copied = feedback === "已複製";
+  return (
+    <span className="inline-flex max-w-full items-center gap-1 align-middle">
+      <span className="min-w-0 select-all break-all">{value}</span>
+      <Button
+        type="button"
+        size="icon-sm"
+        variant="ghost"
+        className="text-slate-500 hover:text-blue-700"
+        title={"複製" + label}
+        aria-label={"複製" + label}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(value);
+            setFeedback("已複製");
+          } catch {
+            setFeedback("複製失敗，請手動複製");
+          }
+        }}
+      >
+        {copied ? <Check className="text-emerald-600" /> : <Copy />}
+      </Button>
+      <span
+        role="status"
+        className={copied ? "sr-only" : "text-xs text-red-700"}
+      >
+        {feedback}
+      </span>
+    </span>
+  );
+}
+
+function Info({
+  icon: Icon,
+  label,
+  value,
+  copy = false,
+}: {
+  icon: LucideIcon;
+  label: string;
+  value?: string | null;
+  copy?: boolean;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <dt className="flex w-24 shrink-0 items-center gap-2 text-slate-500">
+        <Icon aria-hidden className="size-4" />
+        {label}
+      </dt>
+      <dd className="min-w-0 break-all text-slate-900 tabular-nums">
+        {copy && value ? (
+          <CopyValue label={label} value={value} />
+        ) : (
+          value || "—"
+        )}
+      </dd>
+    </div>
+  );
+}
+
+const stores: Record<string, string> = {
+  UNIMART: "7-11",
+  FAMI: "全家",
+  HILIFE: "萊爾富",
+};
+
+function Shipment({ delivery: d }: { delivery: Order["deliveries"][number] }) {
+  const brand =
+    stores[d.LogisticsSubType?.trim().toUpperCase().replace(/C2C$/, "") ?? ""];
+  const cvs = !!brand || d.LogisticsType === "CVS";
+  const virtual = d.LogisticsType === "virtual";
+  const Icon = cvs ? Store : virtual ? Monitor : Truck;
+  const label = brand
+    ? brand + " 超商取貨"
+    : cvs
+      ? "超商取貨"
+      : virtual
+        ? "虛擬商品"
+        : d.LogisticsType === "home_delivery"
+          ? "宅配"
+          : d.LogisticsSubType || "其他配送";
+  const tone: Record<string, string> = {
+    pending: "bg-amber-50 text-amber-800",
+    shipped: "bg-blue-50 text-blue-800",
+    ready_for_pickup: "bg-indigo-50 text-indigo-800",
+    delivered: "bg-emerald-50 text-emerald-800",
+    returned: "bg-orange-50 text-orange-800",
+    exception: "bg-rose-50 text-rose-800",
+  };
+  return (
+    <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
+        <span className="flex items-center gap-2 font-semibold">
+          <Icon aria-hidden className="size-4 text-slate-500" />
+          {label}
+        </span>
+        <Badge className={tone[d.status] ?? "bg-slate-200 text-slate-700"}>
+          {shipping[d.status] ?? d.status}
+        </Badge>
+      </div>
+      <div className="mt-2 flex items-center gap-3">
+        <span className="shrink-0 text-slate-500">
+          {d.merchantTradeNo ? "物流單號" : "運單 ID"}
+        </span>
+        <CopyValue
+          label={d.merchantTradeNo ? "物流單號" : "運單 ID"}
+          value={d.merchantTradeNo || d.id}
+        />
+      </div>
+      {d.RtnMsg && (
+        <p className="mt-1 break-words text-xs text-slate-600">{d.RtnMsg}</p>
+      )}
+    </div>
+  );
+}
+
+function Details({ id, close }: { id: string; close: () => void }) {
+  const query = useQuery({
+    queryKey: ["orders", "detail", id],
+    queryFn: ({ signal }) =>
+      api.request<Order>(endpoint + encodeURIComponent(id), { signal }),
+  });
+  const o = query.data;
+  const [params] = useSearchParams();
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <DialogContent className="max-h-[90vh] overflow-y-auto text-sm sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>訂單詳情</DialogTitle>
+          <DialogDescription className="flex items-center gap-2 text-xs">
+            <span className="shrink-0">訂單 ID</span>
+            <CopyValue label="訂單 ID" value={id} />
+          </DialogDescription>
+        </DialogHeader>
+        {query.isError ? (
+          <ErrorPanel
+            error={query.error}
+            onRetry={() => void query.refetch()}
+          />
+        ) : !o ? (
+          <Loading label="正在載入訂單" />
+        ) : (
+          <>
+            <section className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50 px-4">
+              <div className="flex items-center justify-between gap-2 py-3">
+                <div className="flex min-w-0 items-center gap-2 font-semibold text-slate-900">
+                  <ReceiptText
+                    className="size-5 shrink-0 text-blue-700"
+                    aria-hidden
+                  />
+                  <span className="shrink-0 text-sm">訂單編號</span>
+                  {o.merchantTradeNo ? (
+                    <CopyValue label="訂單編號" value={o.merchantTradeNo} />
+                  ) : (
+                    "尚無交易編號"
+                  )}
+                </div>
+                <span className="shrink-0">
+                  <Status status={o.orderStatus} />
+                </span>
+              </div>
+              <dl className="grid gap-3 py-3 sm:grid-cols-2">
+                <Info
+                  icon={CalendarClock}
+                  label="下單時間"
+                  value={dateTime(o.createdAt)}
+                />
+                <Info
+                  icon={CircleCheck}
+                  label="付款時間"
+                  value={dateTime(o.completedAt)}
+                />
+                <Info
+                  icon={o.orderPayment === "ATM" ? Landmark : CreditCard}
+                  label="付款方式"
+                  value={payment(o)}
+                />
+              </dl>
+              <dl className="grid gap-1 py-3">
+                <Info icon={UserRound} label="買家" value={o.user?.name} />
+                <Info icon={Mail} label="電子信箱" value={o.user?.email} copy />
+                <Info
+                  icon={Fingerprint}
+                  label="買家 ID"
+                  value={o.user?.id}
+                  copy
+                />
+              </dl>
+            </section>
+            <section>
+              <h3 className="mb-2 flex items-center gap-2 font-semibold">
+                <ShoppingBag aria-hidden className="size-4 text-blue-700" />
+                訂購商品
+              </h3>
+              <div className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50">
+                {o.items.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center gap-3 px-3 py-3 sm:px-4"
+                  >
+                    <ItemPhoto item={item} />
+                    <div className="min-w-0 flex-1">
+                      <Link
+                        className="font-semibold break-words text-blue-700 underline-offset-4 hover:underline focus-visible:underline"
+                        to={
+                          "?" +
+                          new URLSearchParams({
+                            ...Object.fromEntries(params),
+                            productId: item.productId,
+                          })
+                        }
+                      >
+                        {item.productNameAtSale}
+                      </Link>
+                      {(item.variantAtSale?.name ||
+                        !!item.refundItems?.length) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                          {item.variantAtSale?.name && (
+                            <span className="break-all">
+                              {item.variantAtSale.name}
+                            </span>
+                          )}
+                          {item.refundItems?.map((r) => (
+                            <Badge
+                              key={r.id}
+                              variant="outline"
+                              className={
+                                r.status === "completed"
+                                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                  : r.status === "rejected"
+                                    ? "border-rose-200 bg-rose-50 text-rose-800"
+                                    : r.status === "cancelled"
+                                      ? "border-slate-200 bg-slate-100 text-slate-600"
+                                      : "border-amber-200 bg-amber-50 text-amber-800"
+                              }
+                            >
+                              {r.status === "completed" ? (
+                                <CircleCheck aria-hidden />
+                              ) : (
+                                <RotateCcw aria-hidden />
+                              )}
+                              退款 · {refunds[r.status] ?? r.status}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div className="shrink-0 text-right tabular-nums">
+                      <p className="font-semibold text-slate-900">
+                        {money(item.unitPriceAtSale)}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        數量：{item.quantity}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+            <div className="space-y-1 rounded-xl bg-slate-50 p-4 tabular-nums">
+              <p className="flex justify-between">
+                商品總額<span>{money(o.subTotal)}</span>
+              </p>
+              <p className="flex justify-between">
+                金幣折抵（{o.discountCoin ?? 0} 金幣）
+                <span>− {money((o.discountCoin ?? 0) / 10)}</span>
+              </p>
+              <p className="flex justify-between">
+                運費<span>{money(o.shippingCost)}</span>
+              </p>
+              {!!o.shippingCostDeduction && (
+                <p className="flex justify-between">
+                  運費減免<span>− {money(o.shippingCostDeduction)}</span>
+                </p>
+              )}
+              {!!o.transactionFee && (
+                <p className="flex justify-between">
+                  交易手續費<span>{money(o.transactionFee)}</span>
+                </p>
+              )}
+              <p className="flex justify-between border-t pt-2 font-semibold">
+                應付金額<span>{money(o.totalAmount)}</span>
+              </p>
+            </div>
+            <section className="space-y-2">
+              <h3 className="flex items-center gap-2 font-semibold">
+                <Truck aria-hidden className="size-4 text-blue-700" />
+                運單資訊
+              </h3>
+              {!o.deliveries.length && (
+                <p className="text-slate-500">尚無運單</p>
+              )}
+              {o.deliveries.map((d) => (
+                <Shipment key={d.id} delivery={d} />
+              ))}
+            </section>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function OrdersPage() {
+  const [params, setParams] = useSearchParams();
+  const status = params.get("status") ?? "";
+  const valid = status === "all" || Object.hasOwn(states, status);
+  const applied = valid ? status : "paid";
+  const page = Math.max(1, Number.parseInt(params.get("page") ?? "1", 10) || 1);
+  const selected = params.get("orderId");
+  const product = params.get("productId");
+  const filter = new URLSearchParams();
+  if (applied !== "all") filter.set("status", applied);
+  for (const key of ["merchantTradeNo", "startDate", "endDate"]) {
+    const value = params.get(key);
+    if (value) filter.set(key, value);
+  }
+  const filters = "&" + filter.toString();
+  function change(key: string, value: string) {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next, { replace: !value });
+  }
+  const setPage = (n: number) => change("page", String(n));
+  const select = (id: string) => change("orderId", id);
+  const query = useQuery({
+    queryKey: ["orders", "list", filters, page],
+    queryFn: ({ signal }) =>
+      api.request<List>(
+        endpoint + "list?page=" + page + "&limit=20&order=desc" + filters,
+        { signal },
+      ),
+  });
+  if (!valid)
+    return (
+      <Navigate
+        replace
+        to={
+          "?" +
+          new URLSearchParams({ ...Object.fromEntries(params), status: "paid" })
+        }
+      />
+    );
+  const result = query.data;
+  return (
+    <div className="space-y-5">
+      <header className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">訂單管理</h1>
+        <Button
+          variant="outline"
+          disabled={query.isFetching}
+          onClick={() => void query.refetch()}
+        >
+          <RefreshCw />
+          重新整理
+        </Button>
+      </header>
+      <form
+        key={applied + filters}
+        className="flex flex-wrap items-end gap-3 rounded-xl border bg-white p-4 text-sm"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          const params = new URLSearchParams();
+          const term = String(form.get("term")).trim();
+          if (term) params.set("merchantTradeNo", term);
+          if (form.get("status"))
+            params.set("status", String(form.get("status")));
+          if (form.get("start"))
+            params.set("startDate", form.get("start") + "T00:00:00+08:00");
+          if (form.get("end"))
+            params.set("endDate", form.get("end") + "T23:59:59.999+08:00");
+          setParams(params);
+        }}
+        onReset={() => setParams({ status: "paid" })}
+      >
+        <label className="grid flex-1 gap-1">
+          訂單或物流單號
+          <input
+            className={field}
+            name="term"
+            defaultValue={params.get("merchantTradeNo") ?? ""}
+            placeholder="輸入至少 4 碼開頭"
+            pattern="[^%_\s]{4,}"
+            title="請輸入至少 4 碼單號開頭"
+          />
+        </label>
+        <label className="grid gap-1">
+          訂單狀態
+          <select className={field} name="status" defaultValue={applied}>
+            <option value="all">全部狀態</option>
+            {Object.entries(states).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="grid gap-1">
+          下單起日
+          <input
+            name="start"
+            type="date"
+            className={field}
+            defaultValue={params.get("startDate")?.slice(0, 10)}
+            onChange={(e) => {
+              const end = e.currentTarget.form?.elements.namedItem(
+                "end",
+              ) as HTMLInputElement;
+              end.min = e.target.value;
+            }}
+          />
+        </label>
+        <label className="grid gap-1">
+          下單迄日
+          <input
+            name="end"
+            min={params.get("startDate")?.slice(0, 10)}
+            defaultValue={params.get("endDate")?.slice(0, 10)}
+            type="date"
+            className={field}
+          />
+        </label>
+        <Button className="h-9">
+          <Search />
+          查詢
+        </Button>
+        <Button type="reset" variant="outline" className="h-9">
+          清除
+        </Button>
+      </form>
+      {query.isError ? (
+        <ErrorPanel error={query.error} onRetry={() => void query.refetch()} />
+      ) : !result ? (
+        <Loading label="正在查詢訂單" />
+      ) : (
+        <section className="overflow-hidden rounded-xl border bg-white text-sm">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left whitespace-nowrap">
+              <thead className="bg-slate-50 text-slate-600">
+                <tr>
+                  {[
+                    "訂單編號／下單時間",
+                    "買家",
+                    "商品",
+                    "付款方式",
+                    "應付金額",
+                    "狀態",
+                    "操作",
+                  ].map((h) => (
+                    <th key={h} className="p-4">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {result.orders.map((o) => (
+                  <tr key={o.id} className="hover:bg-slate-50">
+                    <td className="p-4">
+                      {o.merchantTradeNo || o.id}
+                      <p className="text-xs text-slate-500">
+                        {dateTime(o.createdAt)}
+                      </p>
+                    </td>
+                    <td className="p-4">
+                      {o.user?.name || "—"}
+                      <p className="text-xs text-slate-500">{o.user?.email}</p>
+                    </td>
+                    <td
+                      className="max-w-56 truncate p-4"
+                      title={o.items.map((i) => i.productNameAtSale).join("、")}
+                    >
+                      {o.items[0]?.productNameAtSale || "—"}
+                      {o.items.length > 1 && " 等 " + o.items.length + " 項"}
+                    </td>
+                    <td className="p-4">{payment(o)}</td>
+                    <td className="p-4 tabular-nums">{money(o.totalAmount)}</td>
+                    <td className="p-4">
+                      <Status status={o.orderStatus} />
+                    </td>
+                    <td className="p-4">
+                      <Button variant="outline" onClick={() => select(o.id)}>
+                        查看詳情
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {!result.orders.length && (
+            <p className="p-10 text-center text-slate-500">
+              查無符合條件的訂單
+            </p>
+          )}
+          <footer className="flex items-center gap-3 border-t p-4">
+            <span className="mr-auto">共 {result.total} 筆</span>
+            <Button
+              variant="outline"
+              disabled={page <= 1}
+              onClick={() => setPage(page - 1)}
+            >
+              上一頁
+            </Button>
+            {page} / {result.totalPages || 1}
+            <Button
+              variant="outline"
+              disabled={page >= result.totalPages}
+              onClick={() => setPage(page + 1)}
+            >
+              下一頁
+            </Button>
+          </footer>
+        </section>
+      )}
+      {selected && product && (
+        <ProductView
+          key={product}
+          id={product}
+          close={() => change("productId", "")}
+        />
+      )}
+      {selected && !product && (
+        <Details id={selected} close={() => select("")} />
+      )}
+    </div>
+  );
+}

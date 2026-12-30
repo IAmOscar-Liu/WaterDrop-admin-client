@@ -1,3 +1,4 @@
+import { replaceBrokenImage, MediaVideo } from "@/components/media-fallback";
 import { Tooltip } from "radix-ui";
 import { useEffect, useState } from "react";
 import { Copy, FileDown, Pencil, Reply, Trash2 } from "lucide-react";
@@ -28,7 +29,7 @@ function Media({ file, show }: { file: Attachment; show: () => void }) {
     <div className="my-1 overflow-hidden rounded-lg bg-black/5">
       {image && (
         <button className="block cursor-zoom-in" onClick={show}>
-          <img
+          <img onError={replaceBrokenImage}
             src={file.url}
             alt={name}
             referrerPolicy="no-referrer"
@@ -37,15 +38,7 @@ function Media({ file, show }: { file: Attachment; show: () => void }) {
           />
         </button>
       )}
-      {video && (
-        <video
-          className="max-h-64"
-          controls
-          playsInline
-          preload="metadata"
-          src={file.url}
-        />
-      )}
+      {video && <MediaVideo key={file.url} src={file.url} />}
       <a
         className="flex items-center gap-2 p-2 text-xs underline"
         target="_blank"
@@ -94,7 +87,7 @@ function Attachments({ files }: { files: Attachment[] }) {
               {current.name || "圖片"}
             </DialogTitle>
             <DialogDescription className="sr-only">圖片預覽</DialogDescription>
-            <img
+            <img onError={replaceBrokenImage}
               className="mx-auto max-h-[70dvh] object-contain"
               src={current.url}
               alt={current.name || "圖片"}

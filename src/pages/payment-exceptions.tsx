@@ -1,3 +1,4 @@
+import { useQueueStatus } from "@/lib/use-queue-status";
 import { exceptionQueue } from "@/lib/exception-queue";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -46,7 +47,7 @@ type Case = {
   resolution: string | null;
 };
 type Result = { items: Case[]; total: number; pageSize: number };
-const tabs = { open: "未結案", new: "待處理", assigned: "處理中", resolved: "已結案", all: "全部" };
+const tabs = { new: "待我處理", open: "未結案", assigned: "處理中", resolved: "已結案", all: "全部" };
 const date = new Intl.DateTimeFormat("zh-TW", {
   timeZone: "Asia/Taipei",
   year: "numeric",
@@ -274,7 +275,7 @@ function Review({
 
 export function PaymentExceptionsPage({ delivery = false }: { delivery?: boolean } = {}) {
   const endpoint = queue(delivery);
-  const [status, setStatus] = useState<keyof typeof tabs>("open");
+  const [status, setStatus] = useQueueStatus(tabs, "new");
   const [input, setInput] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -446,7 +447,7 @@ export function PaymentExceptionsPage({ delivery = false }: { delivery?: boolean
           done={() => {
             setSelected(null);
             setMessage("已儲存結案紀錄。");
-            if (status === "open" && page > 1 && data?.items.length === 1) setPage(page - 1);
+            if ((status === "open" || status === "new") && page > 1 && data?.items.length === 1) setPage(page - 1);
           }}
         />
       )}

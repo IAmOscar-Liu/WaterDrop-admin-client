@@ -1,3 +1,4 @@
+import { queue, type Direction } from "@/lib/wallet-requests";
 import { exceptionQueue } from "@/lib/exception-queue";
 import { TransferReviewCount } from "./transfer-review-count";
 import { Brand } from "@/components/brand";
@@ -5,6 +6,8 @@ import { SupportProvider, UnreadBadge } from "@/components/support/unread";
 import { useState } from "react";
 import { NavLink, Outlet, useLocation, Navigate } from "react-router-dom";
 import {
+  ArrowDownLeft, ArrowUpRight, Truck, CreditCard,
+  ShoppingBag,
   Tags,
   MessagesSquare,
   Wrench,
@@ -35,48 +38,65 @@ export const environmentName = (
 export function QueueCount({to}:{to:string}) {
   const endpoint = "/api/admin" + to;
   const { data } = useQuery({
-    ...exceptionQueue<{ total: number }>(endpoint),
+    ...exceptionQueue<{ total: number }>(endpoint, "new"),
     select: result => result.total,
   });
   return data ? <span className="ml-auto rounded-full bg-amber-100 px-2 text-xs text-amber-900">{data}</span> : null;
 }
+function WalletCount({direction}:{direction:Direction}) {
+  const {data}=useQuery({...queue(direction,{status:"pending",limit:"1"}),select:page=>page.total});
+  return data ? <span className="ml-auto rounded-full bg-red-600 px-2 text-xs text-white">{data}</span> : null;
+}
 function Sidebar({ close }: { close?: () => void }) {
   return (
-    <div className="flex h-full flex-col bg-white">
+    <div className="flex h-full flex-col overflow-y-auto bg-white">
       <div className="border-b border-slate-100 px-7 pb-6 pt-8">
         <Brand />
       </div>
-      <div className="px-4 pt-8">
-        <p className="mb-3 px-3 text-xs font-semibold tracking-[0.15em] text-slate-400">
-          平台管理
-        </p>
-        <nav aria-label="主要導覽" className="space-y-2">
-          {[
+      <nav aria-label="主要導覽" className="space-y-4 px-4 py-5">
+        {[
+          { title: "平台管理", links: [
             { to: "/dashboard", label: "儀表板", icon: LayoutDashboard },
             { to: "/consents", label: "用戶同意書管理", icon: FileCheck2 },
             { to: "/categories", label: "商品分類", icon: Tags },
             { to: "/support", label: "水滴客服", icon: MessagesSquare },
-            { to: "/delivery-exceptions", label: "物流異常", icon: ReceiptText },
-            { to: "/payment-exceptions", label: "付款異常", icon: ReceiptText },
+            { to: "/orders", label: "訂單管理", icon: ShoppingBag },
+          ] },
+          { title: "異常管理", links: [
+            { to: "/delivery-exceptions", label: "物流異常", icon: Truck },
+            { to: "/payment-exceptions", label: "付款異常", icon: CreditCard },
+          ] },
+          { title: "資金管理", links: [
             ...((__API_ENV__ !== "stg" || import.meta.env.VITE_STG_TRANSFERS === "true") ? [{ to: "/buyer-transfers", label: "轉帳管理", icon: ReceiptText }] : []),
+            { to: "/deposits", label: "入金管理", icon: ArrowDownLeft },
+            { to: "/withdrawals", label: "出金管理", icon: ArrowUpRight },
+          ] },
+          { title: "系統管理", links: [
             { to: "/maintenance", label: "系統維護", icon: Wrench },
-          ].map(({ to, label, icon: Icon }) => (
+          ] },
+        ].map(({ title, links }) => (
+          <section key={title} aria-label={title} className="space-y-1 border-t border-slate-100 pt-4 first:border-0 first:pt-0">
+            <h2 className="px-3 pb-1 text-xs font-semibold tracking-widest text-slate-500">{title}</h2>
+            {links.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
               onClick={close}
               className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition-colors ${isActive ? "bg-[#1f2a44] text-white shadow-sm" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`
+                `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${isActive ? "bg-[#1f2a44] text-white shadow-sm" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`
               }
             >
               <Icon className="size-[18px]" />
               {label}{to.endsWith("-exceptions") && <QueueCount to={to} />}
               {to === "/buyer-transfers" && <TransferReviewCount sidebar />}
+              {to === "/deposits" && <WalletCount direction="deposit" />}
+              {to === "/withdrawals" && <WalletCount direction="withdrawal" />}
               {to === "/support" && <UnreadBadge className="ml-auto" />}
             </NavLink>
-          ))}
-        </nav>
-      </div>
+            ))}
+          </section>
+        ))}
+      </nav>
       <div className="mx-6 mb-6 mt-auto flex items-center gap-2 border-t border-slate-100 pt-5 text-xs tracking-wide text-slate-400">
         <ShieldCheck className="size-4" />
         平台管理員專用
@@ -104,6 +124,9 @@ export function ProtectedLayout() {
       : location.pathname === "/support"
         ? "水滴客服"
         : location.pathname === "/buyer-transfers" ? "轉帳管理"
+        : location.pathname === "/deposits" ? "入金管理"
+        : location.pathname === "/withdrawals" ? "出金管理"
+        : location.pathname === "/orders" ? "訂單管理"
         : location.pathname === "/delivery-exceptions" ? "物流異常"
         : location.pathname === "/payment-exceptions"
           ? "付款異常"
