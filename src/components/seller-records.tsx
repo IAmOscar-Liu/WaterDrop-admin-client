@@ -1,7 +1,7 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Box, ChevronRight, EyeOff, Film, Package, RotateCcw, Trash2, Truck, Wallet } from "lucide-react";
+import { Box, Eye, EyeOff, Film, Package, RotateCcw, Trash2, Truck, Wallet } from "lucide-react";
 import { api, errorMessage } from "@/lib/api";
 import { useClampPage, useSellerView } from "@/lib/seller-view";
 import { SellerRevenue } from "./seller-revenue";
@@ -32,6 +32,10 @@ export function ActionAcknowledgment({ action, checked, disabled, onChange }: {
   );
 }
 
+function ViewAction({ onClick }: { onClick: () => void }) {
+  return <Button variant="outline" className="w-20 justify-self-end" onClick={onClick}><Eye />查看</Button>;
+}
+
 export function DeleteAction({ kind, name, id, onDeleted }: {
   kind: "account" | "product";
   name: string;
@@ -51,7 +55,7 @@ export function DeleteAction({ kind, name, id, onDeleted }: {
   });
   return (
     <>
-      <Button variant="destructive" disabled={deletion.isPending}
+      <Button variant="destructive" className={account ? undefined : "w-20"} disabled={deletion.isPending}
         onClick={() => { deletion.reset(); setAcknowledged(false); setOpen(true); }}>
         <Trash2 />{account ? title : "刪除"}
       </Button>
@@ -148,7 +152,7 @@ function ProductRow({ item, view, deleted }: {
         <Field label="規格">{item.variants.length} 款</Field>
       </div>
       <div className="flex flex-wrap items-center gap-2 md:col-span-2 md:justify-end xl:col-span-1">
-        <Button variant="outline" onClick={view}>查看</Button>
+        <ViewAction onClick={view} />
         <DeleteAction kind="product" id={item.id} name={item.name} onDeleted={deleted} />
       </div>
     </article>
@@ -175,7 +179,7 @@ function ShipmentRow({ d, sellerId, view }: { d: Delivery; sellerId: string; vie
         {dispatch?.method === "self" ? "賣家親送" : dispatch?.trackingNumber || d.AllPayLogisticsID || "—"}
       </Field>
       <Field label="建立時間">{dateTime(d.createdAt)}</Field>
-      <Button variant="outline" onClick={view}>查看運單<ChevronRight /></Button>
+      <ViewAction onClick={view} />
     </article>
   );
 }
@@ -197,7 +201,7 @@ function RefundRow({ r, view }: { r: Refund; view: () => void }) {
       </div>
       <Field label="商品退款（抵扣後）">{money(r.paidRefundAmount)}</Field>
       <Field label="申請時間">{dateTime(r.createdAt)}</Field>
-      <Button variant="outline" onClick={view}>查看退款<ChevronRight /></Button>
+      <ViewAction onClick={view} />
     </article>
   );
 }

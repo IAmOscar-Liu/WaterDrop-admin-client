@@ -276,7 +276,7 @@ it("filters each seller tab independently and reads shipment and return history 
   await filter("商品與廣告", "product", "inactive");
   await user.click(screen.getByText("運單"));
   await filter("運單", "delivery", "shipped");
-  await user.click(await screen.findByText("查看運單"));
+  await user.click(await screen.findByRole("button", { name: "查看" }));
   await screen.findByText("物流中心已收件");
   const shipment = screen.getByRole("dialog", { name: /運單詳情/ });
   expect(shipment).toHaveTextContent("冷藏宅配");
@@ -284,7 +284,7 @@ it("filters each seller tab independently and reads shipment and return history 
   await user.keyboard("{Escape}");
   await user.click(screen.getByText("退貨與退款"));
   await filter("退貨與退款", "refund", "processing");
-  await user.click(await screen.findByText("查看退款"));
+  await user.click(await screen.findByRole("button", { name: "查看" }));
   await screen.findByText("已同意退貨");
   const refund = screen.getByRole("dialog", { name: /退貨與退款詳情/ });
   expect(refund).toHaveTextContent("RETURN123");
@@ -428,7 +428,7 @@ it("restores the selected delivery and returns to the original filtered seller p
 
 it("ignores unlisted record IDs and destructive actions in a profile link", async () => {
   const { request } = await setup({}, false, "/sellers/seller-id?tab=refund&record=other&action=delete&acknowledged=true");
-  await screen.findByText("查看退款");
+  await screen.findByRole("button", { name: "查看" });
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(request.mock.calls).toHaveLength(2);
 });
