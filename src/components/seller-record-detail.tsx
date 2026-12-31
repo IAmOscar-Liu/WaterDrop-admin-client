@@ -157,7 +157,7 @@ function recordHistory(data: Delivery | Refund): Log[] {
   if (!data.createdAt || logs.some(log => log.status === "pending")) return logs;
   return [...logs, {
     id: "created-" + data.id, status: "pending", createdAt: data.createdAt,
-    message: "訂單已收到，平台已建立運單",
+    message: "訂單處理中(賣家已收到訂單資料)",
   }];
 }
 

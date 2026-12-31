@@ -482,7 +482,7 @@ it.each(["home_delivery", "virtual"])("shows creation before manual dispatch for
     items: [{ id: "i", productNameAtSale: "晴天傘", product: { sellerId: "seller-id" }, quantity: 1,
       refundWindowSource: "payment_for_testing", refundDeadlineAt: "2027-01-01T05:39:59Z" }],
   });
-  await screen.findByText("訂單已收到，平台已建立運單");
+  await screen.findByText("訂單處理中(賣家已收到訂單資料)");
   expect(screen.getByText(/測試退貨期限（付款起算）.*2027\/01\/01 13:39/)).toBeInTheDocument();
   expect(screen.queryByText("尚無處理紀錄")).not.toBeInTheDocument();
 });
@@ -492,5 +492,5 @@ it("preserves existing pending history without a second creation entry", async (
     logs: [{ id: "log", status: "pending", message: "已建單" }],
   });
   await screen.findByText("已建單");
-  expect(screen.queryByText("訂單已收到，平台已建立運單")).not.toBeInTheDocument();
+  expect(screen.queryByText("訂單處理中(賣家已收到訂單資料)")).not.toBeInTheDocument();
 });

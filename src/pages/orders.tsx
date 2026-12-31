@@ -325,7 +325,7 @@ function OrderItems({ items }: { items: Order["items"] }) {
 
 function deliveryMessage(status: string, virtual: boolean) {
   switch (status) {
-    case "pending": return "訂單已收到，等待賣家出貨";
+    case "pending": return "訂單處理中(賣家已收到訂單資料)";
     case "shipped": return virtual ? "賣家已出貨" : "賣家已出貨，配送中";
     case "delivered": return virtual ? "虛擬商品已交付" : "商品已送達";
     case "returned": return "商品已退回";
@@ -353,7 +353,7 @@ function Shipment({
   const virtual = d.LogisticsType === "virtual";
   const home = d.LogisticsType === "home_delivery";
   const cvs = !virtual && !home && (!!brand || d.LogisticsType === "CVS");
-  const message = virtual || home ? deliveryMessage(d.status, virtual) : cvs ? d.RtnMsg : null;
+  const message = virtual || home ? d.RtnMsg?.trim() || deliveryMessage(d.status, virtual) : cvs ? d.RtnMsg : null;
   const Icon = cvs ? Store : virtual ? Monitor : Truck;
   const label = cvs && brand
     ? brand + " 超商取貨"

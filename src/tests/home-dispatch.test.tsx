@@ -7,7 +7,7 @@ import { api } from "@/lib/api";
 import { OrdersPage } from "@/pages/orders";
 
 it.each([
-  ["ambient", "pending", "訂單已收到，等待賣家出貨"],
+  ["ambient", "pending", "訂單處理中(賣家已收到訂單資料)"],
   ["refrigerated", "shipped", "賣家已出貨，配送中"],
   ["ambient", "delivered", "商品已送達"],
   ["virtual", "delivered", "虛擬商品已交付"],
@@ -20,7 +20,7 @@ it.each([
     id: "order-id", merchantTradeNo: "ABC123", orderStatus: "paid", orderPayment: "ATM",
     items: [{ id: "item", deliveryId: "1", quantity: 1, productNameAtSale: "商品",
       unitPriceAtSale: 100, seller: { id: "store", name: "測試店" } }],
-    deliveries: [{ id: "1", status, merchantTradeNo: "SHIP1", RtnMsg: "綠界回訊",
+    deliveries: [{ id: "1", status, merchantTradeNo: "SHIP1", RtnMsg: status === "delivered" ? "訂單已完成交付" : null,
       LogisticsType: temperature === "virtual" ? "virtual" : "home_delivery",
       metadata: { temperature, dispatch }, freight: [{ id: "f", paid: "60", state: "open" }] }],
     totalAmount: 160, subTotal: 100,
@@ -43,7 +43,7 @@ it.each([
     }
     await user.click(view);
     const items = await screen.findByRole("dialog", { name: "運單商品" });
-    expect(items).toHaveTextContent(message);
+    expect(items).toHaveTextContent(status === "delivered" ? "訂單已完成交付" : message);
     expect(items).not.toHaveTextContent("綠界回訊");
   } finally {
     request.mockRestore();
