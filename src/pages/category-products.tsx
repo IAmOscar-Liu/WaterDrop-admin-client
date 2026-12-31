@@ -59,7 +59,7 @@ type Page = {
 const currency = new Intl.NumberFormat("zh-TW", {
   style: "currency",
   currency: "TWD",
-  maximumFractionDigits: 2,
+  maximumFractionDigits: 0,
   minimumFractionDigits: 0,
 });
 function sellerName(product: Product) {

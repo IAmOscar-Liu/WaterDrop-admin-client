@@ -1,3 +1,4 @@
+import { rounded } from "@/lib/format";
 import { Pagination, RefreshButton } from "@/components/list-controls";
 import { StatusTabs, type Counts } from "@/components/status-count";
 import { useQueueStatus } from "@/lib/use-queue-status";
@@ -388,7 +389,7 @@ export function BuyerTransfersPage() {
                 <td className="p-4">
                   {row.seller} → {row.buyer}
                 </td>
-                <td className="p-4 font-semibold tabular-nums">{money(row.amount)}</td>
+                <td className="p-4 font-semibold tabular-nums">{"NT$ " + rounded(row.amount)}</td>
                 <td className="p-4">{approvalMethod(row)}</td>
                 <td className="p-4">{labels[row.status]}</td>
                 <td className="p-4">

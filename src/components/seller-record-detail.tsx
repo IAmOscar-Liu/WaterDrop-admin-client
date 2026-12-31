@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { dateTime } from "@/lib/format";
+import { dateTime, rounded } from "@/lib/format";
 import { ErrorPanel, Loading } from "./feedback";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 
@@ -51,7 +51,7 @@ const methods: Record<string, string> = { buyer_sends: "買家寄回", seller_pi
   home_delivery: "自辦宅配", ecpay: "綠界", waived: "免寄回" };
 const brands: Record<string, string> = { UNIMARTC2C: "7-ELEVEN", FAMIC2C: "全家", HILIFEC2C: "萊爾富" };
 
-export const money = (value?: number | string | null) => value == null ? "—" : "NT$ " + Number(value).toLocaleString("zh-TW");
+export const money = (value?: number | string | null) => value == null ? "—" : "NT$ " + rounded(value);
 export function deliveryName(d: Delivery) {
   if (d.LogisticsType === "home_delivery") return d.metadata?.temperature === "refrigerated" ? "冷藏宅配"
     : d.metadata?.temperature === "ambient" ? "常溫宅配" : "宅配";
@@ -136,7 +136,7 @@ function RefundInfo({ r }: { r: Refund }) {
     <Fields title="退款明細" rows={[
       ["商品退款（抵扣後）", money(r.paidRefundAmount)], ["額外調整（含運費）", money(r.extraRefundAmount)],
       ["其中退還運費", money(r.shippingReimbursement?.shippingAmount)], ["現金退款", money(r.cashRefundAmount)],
-      ["抵扣金幣", r.coins?.toLocaleString("zh-TW")], ["退還金幣", r.returnableCoins?.toLocaleString("zh-TW")],
+      ["抵扣金幣", rounded(r.coins)], ["退還金幣", rounded(r.returnableCoins)],
     ]} />
     {(method || parcel || state || workflow?.returnCode || freight) && <Fields title="寄回資訊" rows={[
       ["寄回方式", method && (methods[method] || method)], ["包裹狀態", state && (parcelStates[state] || state)],

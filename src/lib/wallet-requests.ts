@@ -68,10 +68,10 @@ export const walletName = (r: WalletRow) =>
   r.wallet === "advertising" ? "廣告錢包" : "收益錢包";
 export const format = (n: string | number) =>
   Number(n).toLocaleString("zh-TW", { maximumFractionDigits: 6 });
-export const amounts = (cash: string, coins: string) =>
+export const amounts = (cash: string, coins: string, display = format) =>
   "NT$ " +
-  format(cash) +
-  (Number(coins) > 0 ? " ＋ " + format(coins) + " 金幣" : "");
+  display(cash) +
+  (Number(coins) > 0 ? " ＋ " + display(coins) + " 金幣" : "");
 export function validAmounts(r: WalletRow, cash: string, coins: string) {
   const pattern =
     r.direction === "deposit"

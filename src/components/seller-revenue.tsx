@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ListOrdered, ReceiptText, RefreshCw } from "lucide-react";
 import { api } from "@/lib/api";
 import { useClampPage, useSellerView } from "@/lib/seller-view";
-import { dateTime } from "@/lib/format";
+import { dateTime, rounded } from "@/lib/format";
 import { ErrorPanel, Loading } from "./feedback";
 import { Pagination } from "./list-controls";
 import { Button } from "./ui/button";
@@ -35,15 +35,6 @@ const labels: Record<string, string> = {
   return_freight: "退貨運費", shipping_reversal: "退回運費補貼", adjustment: "收益調整",
   release: "收益解鎖", withdrawal: "提領",
 };
-
-// Ledger coinValue is denominated in TWD. Shift decimal digits without rounding through Number.
-function format(value?: string, toCoins = false) {
-  if (value == null) return "—";
-  const [whole, fraction = ""] = String(value).replace(/^-/, "").split(".");
-  const digits = toCoins ? whole + (fraction[0] || "0") : whole;
-  const rest = fraction.slice(toCoins ? 1 : 0).replace(/0+$/, "");
-  return (String(value).startsWith("-") ? "−" : "") + BigInt(digits).toLocaleString("zh-TW") + (rest && "." + rest);
-}
 
 const presets = ["今日", "近 7 天", "近 30 天", "全部"] as const;
 type Preset = typeof presets[number];
@@ -102,15 +93,6 @@ function queryFor(sellerId: string, dates: Dates) {
   return params;
 }
 
-// Round overview values directly from decimal strings. Reports retain ledger precision.
-function rounded(value?: string) {
-  if (value == null) return "—";
-  const [whole, fraction = ""] = String(value).replace(/^-/, "").split(".");
-  const magnitude = BigInt(whole) + (fraction[0] >= "5" ? 1n : 0n);
-  const sign = String(value).startsWith("-") && magnitude !== 0n ? "−" : "";
-  return sign + magnitude.toLocaleString("zh-TW");
-}
-
 function Metrics({ fields }: { fields: [string, string][] }) {
   return <dl className="flex flex-wrap gap-y-3 rounded-xl border bg-slate-50/70 py-3">
     {fields.map(([label, value]) => <div key={label} className="min-w-32 flex-1 px-4">
@@ -161,7 +143,7 @@ function ReportRows({ data }: { data: Page }) {
             <div className="text-xs text-slate-500">{dateTime(row.latest)}</div>
           </td>
           {([row.gross, row.commission, row.shipping, row.extraRefund, row.netCash, row.netCoins]).map((v, i) =>
-            <td key={i} className="px-3 last:font-medium">{format(v)}</td>)}
+            <td key={i} className="px-3 last:font-medium">{rounded(v)}</td>)}
         </tr>
       )) : data.transactions.map(row => {
         const detail = row.detail;
@@ -169,7 +151,7 @@ function ReportRows({ data }: { data: Page }) {
         return <tr key={row.id}>
           <td className="whitespace-nowrap px-3 py-3 text-left">{labels[row.type] || row.type}
             <div className="text-xs text-slate-500">{dateTime(row.createdAt)}</div></td>
-          <td className="px-3">{format(values.cash)}</td><td className="px-3">{format(values.coinValue, true)}</td>
+          <td className="px-3">{rounded(values.cash)}</td><td className="px-3">{rounded(values.coinValue, true)}</td>
           <td className="min-w-44 max-w-72 break-all px-3 text-xs">
             {detail.refundId || detail.requestId || detail.orderId || detail.shipmentKey || detail.shipmentId || row.id}
             {detail.reason && <p className="text-slate-500">{detail.reason}</p>}
@@ -262,7 +244,7 @@ function ReportDialog({ kind, sellerId, dates: overview, close }: {
           setDates={range => update({ [kind + "Period"]: rangeKey(range), [kind + "Page"]: 1 })} />
       </div>
       <p className="text-xs text-slate-500">
-        明細可獨立查詢最多 90 天，不會變更總覽。
+        金額與金幣逐筆四捨五入至整數。明細可獨立查詢最多 90 天，不會變更總覽。
         {!validDetailRange(overview) && "總覽未指定完整的 90 天內區間，明細預設為近 30 天。"}
       </p>
       {query.isPending ? <Loading /> : query.error ? <ErrorPanel error={query.error} onRetry={() => query.refetch()} /> : <>

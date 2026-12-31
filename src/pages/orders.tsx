@@ -23,7 +23,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { api } from "@/lib/api";
-import { dateTime } from "@/lib/format";
+import { dateTime, rounded } from "@/lib/format";
 import { ErrorPanel, Loading } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
 import {
@@ -105,7 +105,7 @@ type List = {
   totalPages: number;
 };
 const money = (value: number) =>
-  "NT$ " + Number(value ?? 0).toLocaleString("zh-TW");
+  "NT$ " + rounded(value ?? 0);
 const payment = (order: Order) =>
   order.orderPayment === "ATM" ? "ATM 轉帳" : "信用卡";
 const field = "h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm";
@@ -519,7 +519,7 @@ function Details({ id, close }: { id: string; close: () => void }) {
                 商品總額<span>{money(o.subTotal)}</span>
               </p>
               <p className="flex justify-between">
-                金幣折抵（{o.discountCoin ?? 0} 金幣）
+                金幣折抵（{rounded(o.discountCoin ?? 0)} 金幣）
                 <span>− {money((o.discountCoin ?? 0) / 10)}</span>
               </p>
               <p className="flex justify-between">

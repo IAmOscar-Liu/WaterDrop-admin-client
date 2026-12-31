@@ -73,11 +73,11 @@ async function setup(overrides = {}, fail = false, url = "/sellers", deliveryOve
       cashBalance: "12092.764576", coinBalance: "1349.99998", shipping: "-2469.500000",
     };
     if (path.startsWith(reports + "orders?")) return {
-      total: 21, orders: [{ ...totals, orderId: "order-1", merchantTradeNo: "TRADE123", extraRefund: "0" }],
+      total: 21, orders: [{ ...totals, netCash: "387.000001", netCoins: "458.99999", commission: "28.1", orderId: "order-1", merchantTradeNo: "TRADE123", extraRefund: "0" }],
     };
     if (path.startsWith(reports + "transaction-report?")) return {
       total: 1, transactions: [{ id: "event-1", type: "release", cash: "0", coinValue: "0",
-        detail: { cash: "50", coinValue: "1.234567" } }],
+        detail: { cash: "-0.499999", coinValue: "1.250001" } }],
     };
     throw Error("Unexpected request");
   });
@@ -316,13 +316,19 @@ it("loads only the selected seller report, carries Taipei dates through dialogs 
   await user.click(screen.getByText("套用自訂期間"));
   await user.click(await screen.findByText("訂單拆帳明細"));
   await screen.findByText("TRADE123");
+  const orders = within(screen.getByRole("dialog"));
+  for (const amount of ["387", "459", "28"]) {
+    expect(orders.getByText(amount)).toBeInTheDocument();
+  }
   await user.click(screen.getByText("下一頁"));
   await screen.findByText("TRADE123");
   expect(reports().at(-1)).toContain("page=2&limit=20");
   await user.keyboard("{Escape}");
   await user.click(screen.getByText("收益交易紀錄"));
   await screen.findByText("收益解鎖");
-  expect(screen.getByText("12.34567")).toBeInTheDocument();
+  const transactions = within(screen.getByRole("dialog"));
+  expect(transactions.getByText("13")).toBeInTheDocument();
+  expect(transactions.getByText("0")).toBeInTheDocument();
   expect(reports().map(path => path.split("?")[0].split("/").pop())).toEqual([
     "overview", "overview", "orders", "orders", "transaction-report",
   ]);

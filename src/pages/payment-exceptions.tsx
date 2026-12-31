@@ -1,3 +1,4 @@
+import { rounded } from "@/lib/format";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Pagination, RefreshButton } from "@/components/list-controls";
 import { StatusTabs, type Counts } from "@/components/status-count";
@@ -400,7 +401,7 @@ export function PaymentExceptionsPage({ delivery = false }: { delivery?: boolean
                         <p>綠界 {row.tradeNo}</p>
                       </div>
                       <div className="text-right">
-                        <strong className="tabular-nums">{delivery ? "物流編號" : money(row.amount)}</strong>
+                        <strong className="tabular-nums">{delivery ? "物流編號" : "NT$ " + rounded(row.amount)}</strong>
                         <p className="text-xs text-slate-500">
                           {delivery ? row.tradeNo || "尚未取得" : method(row)}
                         </p>

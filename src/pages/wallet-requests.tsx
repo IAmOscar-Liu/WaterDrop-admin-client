@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { Search, ArrowDownLeft, ArrowUpRight } from "lucide-react";
-import { dateTime } from "@/lib/format";
+import { dateTime, rounded } from "@/lib/format";
 import {
   amounts,
   queue,
@@ -190,11 +190,11 @@ export function WalletRequests({ direction }: { direction: Direction }) {
                       </p>
                     </td>
                     <td className="p-4 tabular-nums">
-                      {amounts(item.requestedCash, item.requestedCoins)}
+                      {amounts(item.requestedCash, item.requestedCoins, rounded)}
                     </td>
                     <td className="p-4 tabular-nums">
                       {["processing", "completed"].includes(item.status)
-                        ? amounts(item.cash, item.coins)
+                        ? amounts(item.cash, item.coins, rounded)
                         : "—"}
                     </td>
                     <td className="p-4">
