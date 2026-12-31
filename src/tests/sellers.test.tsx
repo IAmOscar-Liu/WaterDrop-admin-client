@@ -69,7 +69,8 @@ async function setup(overrides = {}, fail = false, url = "/sellers", deliveryOve
     const totals = { gross: "1000.000000", commission: "100", shipping: "30", netCash: "840", netCoins: "900" };
     if (path.startsWith(reports + "overview?")) return {
       ...totals, accountingWarnings: [], coverageStart: "2026-01-01", withdrawableAmount: "930.000000",
-      advertisementSpend: "1234567890123456.000001", convertedCoins: "12345678901234560.00001",
+      advertisementSpend: "1234567890123456.000001", convertedCoins: "12345678901234560.50001",
+      cashBalance: "12092.764576", coinBalance: "1349.99998", shipping: "-2469.500000",
     };
     if (path.startsWith(reports + "orders?")) return {
       total: 21, orders: [{ ...totals, orderId: "order-1", merchantTradeNo: "TRADE123", extraRefund: "0" }],
@@ -303,7 +304,9 @@ it("loads only the selected seller report, carries Taipei dates through dialogs 
   expect(reports()).toHaveLength(0);
   await user.click(screen.getByText("資金與收益總覽"));
   await screen.findByText("可提領合計 NT$ 930");
-  expect(screen.getByText("1,234,567,890,123,456.000001")).toBeInTheDocument();
+  for (const amount of ["1,234,567,890,123,456", "12,345,678,901,234,561", "12,093", "1,350", "−2,470"]) {
+    expect(screen.getByText(amount)).toBeInTheDocument();
+  }
   expect(reports()).toHaveLength(1);
   expect(reports()[0]).toContain("/api/admin/seller-earnings/overview?sellerId=seller-id&startAt=");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

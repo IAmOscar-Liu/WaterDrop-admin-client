@@ -102,11 +102,20 @@ function queryFor(sellerId: string, dates: Dates) {
   return params;
 }
 
+// Round overview values directly from decimal strings. Reports retain ledger precision.
+function rounded(value?: string) {
+  if (value == null) return "—";
+  const [whole, fraction = ""] = String(value).replace(/^-/, "").split(".");
+  const magnitude = BigInt(whole) + (fraction[0] >= "5" ? 1n : 0n);
+  const sign = String(value).startsWith("-") && magnitude !== 0n ? "−" : "";
+  return sign + magnitude.toLocaleString("zh-TW");
+}
+
 function Metrics({ fields }: { fields: [string, string][] }) {
   return <dl className="flex flex-wrap gap-y-3 rounded-xl border bg-slate-50/70 py-3">
     {fields.map(([label, value]) => <div key={label} className="min-w-32 flex-1 px-4">
       <dt className="text-xs text-slate-500">{label}</dt>
-      <dd className="mt-1 break-all text-base font-semibold tabular-nums">{format(value)}</dd>
+      <dd className="mt-1 break-all text-base font-semibold tabular-nums">{rounded(value)}</dd>
     </div>)}
   </dl>;
 }
@@ -120,16 +129,16 @@ function Balances({ data: d }: { data: Summary }) {
   return <section className="space-y-2">
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h3 className="font-semibold">收益錢包 · 目前餘額</h3>
-      <strong className="text-emerald-800">可提領合計 NT$ {format(d.withdrawableAmount)}</strong>
+      <strong className="text-emerald-800">可提領合計 NT$ {rounded(d.withdrawableAmount)}</strong>
     </div>
     <table className="w-full text-right tabular-nums">
       <thead className="text-xs text-slate-500"><tr><th className="py-2 text-left">項目</th><th>現金（元）</th><th>金幣（個）</th></tr></thead>
       <tbody>{rows.map(([label, cash, coins]) => <tr key={label} className="border-t last:bg-emerald-50 last:font-semibold">
         <th className="py-1.5 text-left font-medium">{label}</th>
-        <td className="break-all">{format(cash)}</td><td className="break-all">{format(coins)}</td>
+        <td className="break-all">{rounded(cash)}</td><td className="break-all">{rounded(coins)}</td>
       </tr>)}</tbody>
     </table>
-    <p className="text-xs text-slate-600">欠款 NT$ {format(d.debt)}　轉帳保留 NT$ {format(d.captureReservedAmount)}</p>
+    <p className="text-xs text-slate-600">欠款 NT$ {rounded(d.debt)}　轉帳保留 NT$ {rounded(d.captureReservedAmount)}</p>
     {d.transferBlocked && <p className="text-amber-800">轉帳處理中，暫時無法提領。</p>}
   </section>;
 }
@@ -320,7 +329,7 @@ export function SellerRevenue({ sellerId }: { sellerId: string }) {
         </section>
       </div>
       <p className="border-t pt-3 text-xs leading-5 text-slate-500">
-        台灣時間 · 更新於 {dateTime(d.asOf)}　收益起算 {dateTime(d.coverageStart)}　日期篩選不影響目前餘額。
+        台灣時間 · 更新於 {dateTime(d.asOf)}　收益起算 {dateTime(d.coverageStart)}　日期篩選不影響目前餘額。總覽數值四捨五入至整數。
       </p>
     </>}
     {dialog && <ReportDialog key={dialog} kind={dialog} sellerId={sellerId} dates={dates} close={() => setDialog(undefined)} />}
