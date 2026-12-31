@@ -323,12 +323,22 @@ function OrderItems({ items }: { items: Order["items"] }) {
   );
 }
 
+function deliveryMessage(status: string, virtual: boolean) {
+  switch (status) {
+    case "pending": return "訂單已收到，等待賣家出貨";
+    case "shipped": return virtual ? "賣家已出貨" : "賣家已出貨，配送中";
+    case "delivered": return virtual ? "虛擬商品已交付" : "商品已送達";
+    case "returned": return "商品已退回";
+    case "cancelled": return "運單已取消";
+    case "exception": return "配送異常，請聯絡賣家";
+    default: return shipping[status] ?? "等待更新配送狀態";
+  }
+}
+
 function Shipment({
   delivery: d,
-  paid,
   items,
 }: {
-  paid: boolean;
   delivery: Order["deliveries"][number];
   items: Order["items"];
 }) {
@@ -340,10 +350,12 @@ function Shipment({
   }
   const brand =
     stores[d.LogisticsSubType?.trim().toUpperCase().replace(/C2C$/, "") ?? ""];
-  const cvs = !!brand || d.LogisticsType === "CVS";
   const virtual = d.LogisticsType === "virtual";
+  const home = d.LogisticsType === "home_delivery";
+  const cvs = !virtual && !home && (!!brand || d.LogisticsType === "CVS");
+  const message = virtual || home ? deliveryMessage(d.status, virtual) : cvs ? d.RtnMsg : null;
   const Icon = cvs ? Store : virtual ? Monitor : Truck;
-  const label = brand
+  const label = cvs && brand
     ? brand + " 超商取貨"
     : cvs
       ? "超商取貨"
@@ -371,16 +383,6 @@ function Shipment({
           {shipping[d.status] ?? d.status}
         </Badge>
       </div>
-      {d.LogisticsType === "home_delivery" && <HomeDispatch delivery={d} paid={paid && !!lines.length} />}
-      {!virtual && !d.freight?.length && <p className="mt-2 text-sm text-amber-800">缺少原運費紀錄，請查核</p>}
-      {!virtual && d.freight?.map(f => (
-        <div key={f.id} className="mt-2 text-sm tabular-nums">
-          {f.paid == null ? "原運費待查核" : `原運費實收 ${money(Number(f.paid))}`}
-          {f.state === "reserved" && " · 已保留退款"}
-          {f.state === "refunded" && " · 已退還"}
-          {f.refundId && <div className="break-all text-xs text-slate-500">退款編號 {f.refundId}</div>}
-        </div>
-      ))}
       <div className="mt-2 flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-baseline gap-3">
           <span className="shrink-0 text-slate-500">店家</span>
@@ -408,15 +410,28 @@ function Shipment({
                 {label} · {d.merchantTradeNo || d.id} · 共 {quantity} 件
               </DialogDescription>
             </DialogHeader>
-            {d.RtnMsg && (
+            {message && (
               <p className="break-words rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-900">
-                {d.RtnMsg}
+                {message}
               </p>
             )}
             <OrderItems items={lines} />
           </DialogContent>
         </Dialog>
       </div>
+      {!virtual && !d.freight?.length && <p className="mt-2 text-sm text-amber-800">缺少原運費紀錄，請查核</p>}
+      {!virtual && d.freight?.map(f => (
+        <div key={f.id} className="mt-2 flex items-baseline gap-3">
+          <span className="shrink-0 text-slate-500">原運費實收</span>
+          <div className="min-w-0 font-medium tabular-nums">
+            {f.paid == null ? "待查核" : money(Number(f.paid))}
+            {f.state === "reserved" && " · 已保留退款"}
+            {f.state === "refunded" && " · 已退還"}
+            {f.refundId && <div className="break-all text-xs text-slate-500">退款編號 {f.refundId}</div>}
+          </div>
+        </div>
+      ))}
+      {home && <HomeDispatch saved={d.metadata?.dispatch} />}
       <div className="mt-2 flex items-center gap-3">
         <span className="shrink-0 text-slate-500">
           {d.merchantTradeNo ? (d.LogisticsType === "home_delivery" ? "平台運單編號" : "物流單號") : "運單 ID"}
@@ -548,7 +563,7 @@ function Details({ id, close }: { id: string; close: () => void }) {
                 <p className="text-slate-500">尚無運單</p>
               )}
               {o.deliveries.map((d) => (
-                <Shipment key={d.id} paid={o.orderStatus === "paid"} delivery={d} items={o.items} />
+                <Shipment key={d.id} delivery={d} items={o.items} />
               ))}
             </section>
           </>

@@ -1,73 +1,51 @@
-import { chooseOption } from "./choose-option";
-import { afterEach, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { HomeDispatch, type Dispatch } from "@/components/home-dispatch";
+import { OrdersPage } from "@/pages/orders";
 
-afterEach(() => { vi.restoreAllMocks(); });
-
-function setup(status: string, dispatch?: Dispatch, paid = true) {
-  const request = vi.spyOn(api, "request").mockResolvedValue({});
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <HomeDispatch paid={paid} delivery={{
-        id: "d1", merchantTradeNo: "platform", status, metadata: { dispatch },
-      }} />
-    </QueryClientProvider>,
-  );
-  return { request, user: userEvent.setup() };
-}
-
-it("requires carrier details and preserves tracking zeros", async () => {
-  const { request, user } = setup("pending");
-  expect(screen.queryByText("確認已送達")).not.toBeInTheDocument();
-  await user.click(screen.getByText("登記出貨"));
-  const submit = screen.getByRole("button", { name: "確認出貨" });
-  await user.type(screen.getByLabelText("物流商"), "黑貓");
-  expect(submit).toBeDisabled();
-  await user.type(screen.getByLabelText("物流單號"), "001234");
-  await user.click(submit);
-  await waitFor(() => expect(request).toHaveBeenCalledWith("/api/admin/delivery/d1", {
-    method: "PUT", body: JSON.stringify({ status: "shipped", metadata: {
-      dispatch: { method: "carrier", carrier: "黑貓", trackingNumber: "001234" },
-    } }),
-  }));
-});
-
-it("requires a buyer-visible note for a personal delivery", async () => {
-  const { request, user } = setup("shipped", { method: "self" });
-  await user.click(screen.getByText("確認已送達"));
-  const submit = within(screen.getByRole("dialog")).getByRole("button", { name: "確認已送達" });
-  expect(submit).toBeDisabled();
-  await user.type(screen.getByLabelText("親送備註（買家可見）"), "管理室簽收");
-  await user.click(submit);
-  await waitFor(() => expect(request).toHaveBeenCalledWith("/api/admin/delivery/d1", {
-    method: "PUT", body: JSON.stringify({ status: "delivered", metadata: {
-      dispatch: { method: "self", note: "管理室簽收" },
-    } }),
-  }));
-});
-
-it("requires backfill for a legacy shipment", () => {
-  setup("shipped");
-  expect(screen.getByText("補登出貨資料")).toBeInTheDocument();
-  expect(screen.queryByText("確認已送達")).not.toBeInTheDocument();
-});
-
-it.each([["pending", false], ["delivered", true]] as const)("hides actions on %s when paid is %s", (status, paid) => {
-  setup(status, undefined, paid);
-  expect(screen.queryByRole("button")).not.toBeInTheDocument();
-});
-
-it("switches the shipping method to personal delivery without carrier fields", async () => {
-  const { user, request } = setup("pending");
-  await user.click(screen.getByText("登記出貨"));
-  await chooseOption(user, screen.getByLabelText("配送方式"), "賣家親送");
-  expect(screen.queryByLabelText("物流單號")).toBeNull();
-  await user.click(screen.getByRole("button", { name: "確認出貨" }));
-  await waitFor(() => expect(request).toHaveBeenCalledWith("/api/admin/delivery/d1", {
-    method: "PUT", body: JSON.stringify({ status: "shipped", metadata: { dispatch: { method: "self" } } }),
-  }));
+it.each([
+  ["ambient", "pending", "訂單已收到，等待賣家出貨"],
+  ["refrigerated", "shipped", "賣家已出貨，配送中"],
+  ["ambient", "delivered", "商品已送達"],
+  ["virtual", "delivered", "虛擬商品已交付"],
+])("keeps %s %s read-only and shows platform progress", async (temperature, status, message) => {
+  const user = userEvent.setup();
+  const dispatch = status === "shipped"
+    ? { method: "carrier", carrier: "黑貓", trackingNumber: "00123" }
+    : status === "delivered" ? { method: "self", note: "本人簽收" } : undefined;
+  const order = {
+    id: "order-id", merchantTradeNo: "ABC123", orderStatus: "paid", orderPayment: "ATM",
+    items: [{ id: "item", deliveryId: "1", quantity: 1, productNameAtSale: "商品",
+      unitPriceAtSale: 100, seller: { id: "store", name: "測試店" } }],
+    deliveries: [{ id: "1", status, merchantTradeNo: "SHIP1", RtnMsg: "綠界回訊",
+      LogisticsType: temperature === "virtual" ? "virtual" : "home_delivery",
+      metadata: { temperature, dispatch }, freight: [{ id: "f", paid: "60", state: "open" }] }],
+    totalAmount: 160, subTotal: 100,
+  };
+  const request = vi.spyOn(api, "request").mockImplementation(async path =>
+    path.includes("/list") ? { orders: [order], counts: { all: 1, paid: 1 }, total: 1, totalPages: 1 } : order);
+  try {
+    render(<QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={["/orders?orderId=order-id"]}><OrdersPage /></MemoryRouter>
+    </QueryClientProvider>);
+    const dialog = within(await screen.findByRole("dialog", { name: "訂單詳情" }));
+    const view = await dialog.findByRole("button", { name: /查看商品/ });
+    expect(dialog.queryByText(/登記出貨|補登出貨資料|確認已送達/)).toBeNull();
+    if (temperature === "virtual") {
+      expect(dialog.queryByText("原運費實收")).toBeNull();
+    } else {
+      expect(dialog.getByText("原運費實收").parentElement).toHaveTextContent("NT$ 60");
+      if (status === "shipped") expect(dialog.getByText(/黑貓 · 物流單號 00123/)).toBeVisible();
+      if (status === "delivered") expect(dialog.getByText(/賣家親送 · 本人簽收/)).toBeVisible();
+    }
+    await user.click(view);
+    const items = await screen.findByRole("dialog", { name: "運單商品" });
+    expect(items).toHaveTextContent(message);
+    expect(items).not.toHaveTextContent("綠界回訊");
+  } finally {
+    request.mockRestore();
+  }
 });
