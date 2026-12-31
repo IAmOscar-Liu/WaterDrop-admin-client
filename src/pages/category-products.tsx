@@ -86,7 +86,7 @@ function productPhotos(p: Product) {
   ];
 }
 
-function useProductPhotos(p: Product) {
+export function useProductPhotos(p: Product) {
   const [failed, setFailed] = useState<string[]>([]);
   const images = productPhotos(p).filter((url) => !failed.includes(url));
   return { images, fail: (url: string) => setFailed((prev) => [...prev, url]) };

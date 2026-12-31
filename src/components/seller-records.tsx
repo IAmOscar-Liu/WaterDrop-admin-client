@@ -7,7 +7,7 @@ import { useClampPage, useSellerView } from "@/lib/seller-view";
 import { SellerRevenue } from "./seller-revenue";
 import { categoryKey } from "@/lib/categories";
 import { dateTime } from "@/lib/format";
-import { ProductDetails, type Product } from "@/pages/category-products";
+import { ProductDetails, useProductPhotos, type Product } from "@/pages/category-products";
 import { ErrorPanel, Feedback, Loading } from "./feedback";
 import { Pagination, RefreshButton } from "./list-controls";
 import {
@@ -53,7 +53,7 @@ export function DeleteAction({ kind, name, id, onDeleted }: {
     <>
       <Button variant="destructive" disabled={deletion.isPending}
         onClick={() => { deletion.reset(); setAcknowledged(false); setOpen(true); }}>
-        <Trash2 />{title}
+        <Trash2 />{account ? title : "刪除"}
       </Button>
       <Dialog open={open} onOpenChange={value => { if (!deletion.isPending) setOpen(value); }}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md" showCloseButton={!deletion.isPending}>
@@ -94,7 +94,7 @@ export function DeleteAction({ kind, name, id, onDeleted }: {
   );
 }
 
-type CatalogItem = Product & { avatar?: string; advertisement?: { title?: string } | null };
+type CatalogItem = Product & { advertisement?: { title?: string } | null };
 type Page = {
   products?: CatalogItem[];
   deliveries?: Delivery[];
@@ -111,12 +111,10 @@ const summary = "flex min-w-0 items-center gap-3";
 const symbol = "grid size-11 shrink-0 place-items-center rounded-xl";
 
 function Thumbnail({ item }: { item: CatalogItem }) {
-  const [failed, setFailed] = useState<string[]>([]);
-  const image = [item.avatar, ...(item.images ?? []), ...item.variants.flatMap(v => v.images ?? [])]
-    .find(src => src && !failed.includes(src));
+  const { images: [image], fail } = useProductPhotos(item);
   return image ? (
     <img className="size-16 shrink-0 rounded-xl border bg-white object-contain" loading="lazy"
-      src={image} alt="" onError={() => setFailed(prev => [...prev, image])} />
+      key={image} src={image} alt="" referrerPolicy="no-referrer" onError={() => fail(image)} />
   ) : (
     <div className="grid size-16 shrink-0 place-content-center justify-items-center gap-1 rounded-xl bg-slate-100 text-xs text-slate-500">
       <Box className="size-5" />無圖片
@@ -128,7 +126,7 @@ function ProductRow({ item, view, deleted }: {
   item: CatalogItem; view: () => void; deleted: () => Promise<void>;
 }) {
   return (
-    <article className={row + " md:grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-[minmax(0,1fr)_auto_auto]"}>
+    <article className={row + " md:grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-[minmax(0,1fr)_16rem_auto]"}>
       <div className={summary}>
         <Thumbnail item={item} />
         <div className="min-w-0 space-y-2">
@@ -150,7 +148,7 @@ function ProductRow({ item, view, deleted }: {
         <Field label="規格">{item.variants.length} 款</Field>
       </div>
       <div className="flex flex-wrap items-center gap-2 md:col-span-2 md:justify-end xl:col-span-1">
-        <Button variant="outline" onClick={view}>{item.advertisement ? "查看商品與廣告" : "查看商品"}</Button>
+        <Button variant="outline" onClick={view}>查看</Button>
         <DeleteAction kind="product" id={item.id} name={item.name} onDeleted={deleted} />
       </div>
     </article>

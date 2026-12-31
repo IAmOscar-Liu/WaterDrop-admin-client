@@ -1,7 +1,7 @@
 import { chooseOption } from "./choose-option";
 import { SupportPage } from "@/pages/support";
 import { afterEach, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api";
@@ -29,7 +29,8 @@ async function setup(overrides = {}, fail = false, url = "/sellers", deliveryOve
     }
     if (path.startsWith("/api/admin/product/list?sellerId=seller-id&")) {
       const products = deleted ? [] : [{ id: "p1", name: "晴天傘", sellerId: account.id, status: "active",
-        variants: [], images: [], advertisement: { title: "雨季", video_url: "/rain.mp4" } }];
+        avatar: "/shop.jpg", variants: [{ id: "v", images: ["https://example.test/variant.jpg"] }],
+        images: ["https://example.test/product.jpg"], advertisement: { title: "雨季", video_url: "/rain.mp4" } }];
       return { products, total: products.length, totalPages: 1 };
     }
     if (path === "/api/admin/product/p1" && options?.method === "DELETE") {
@@ -202,6 +203,18 @@ it("opens the selected seller's support thread without sending a message", async
   expect(request.mock.calls.every(([, options]) => !options?.method)).toBe(true);
 });
 
+it("uses product photos then variant photos and never the shop avatar", async () => {
+  await setup({}, false, "/sellers/seller-id?tab=product");
+  const row = (await screen.findByText("晴天傘")).closest("article")!;
+  expect(row.querySelector("img")).toHaveAttribute("src", "https://example.test/product.jpg");
+  fireEvent.error(row.querySelector("img")!);
+  expect(row.querySelector("img")).toHaveAttribute("src", "https://example.test/variant.jpg");
+  fireEvent.error(row.querySelector("img")!);
+  expect(within(row).getByText("無圖片")).toBeInTheDocument();
+  expect(within(row).getByRole("button", { name: "查看" })).toBeInTheDocument();
+  expect(within(row).getByRole("button", { name: "刪除" })).toBeInTheDocument();
+});
+
 it("shows shop contact details, opens its ad and keeps shipments and returns read-only", async () => {
   const { request, user } = await setup();
   expect(screen.getByAltText("晴天商店")).toHaveAttribute("src", "/shop.jpg");
@@ -210,7 +223,7 @@ it("shows shop contact details, opens its ad and keeps shipments and returns rea
   const link = screen.getByRole("link", { name: "查看詳情" });
   expect(link).toHaveAttribute("href", "/sellers/seller-id");
   await user.click(link);
-  await user.click(await screen.findByText("查看商品與廣告"));
+  await user.click(await screen.findByText("查看"));
   expect(document.querySelector("video")).toHaveAttribute("src", "/rain.mp4");
   await user.keyboard("{Escape}");
   await user.click(screen.getByText("運單"));
@@ -225,11 +238,11 @@ it("shows shop contact details, opens its ad and keeps shipments and returns rea
 it("requires a separate confirmation for product and account soft deletion", async () => {
   const { request, user } = await setup();
   await user.click(screen.getByText("查看詳情"));
-  await user.click(await screen.findByText("刪除商品"));
+  await user.click(await screen.findByText("刪除"));
   await acknowledge(user, "刪除商品", "確認刪除");
   await user.click(screen.getByText("取消"));
   expect(request.mock.calls.some(([, opts]) => opts?.method === "DELETE")).toBe(false);
-  await user.click(screen.getByText("刪除商品"));
+  await user.click(screen.getByText("刪除"));
   await user.click(await acknowledge(user, "刪除商品", "確認刪除"));
   await screen.findByText("尚無商品與廣告紀錄");
   expect(request).toHaveBeenCalledWith("/api/admin/product/p1", { method: "DELETE" });
@@ -286,7 +299,7 @@ it("loads only the selected seller report, carries Taipei dates through dialogs 
   const { request, user } = await setup({ status: "inactive" });
   const reports = () => request.mock.calls.map(([url]) => url).filter(url => url.includes("/seller-earnings/"));
   await user.click(screen.getByText("查看詳情"));
-  await screen.findByText("查看商品與廣告");
+  await screen.findByText("查看");
   expect(reports()).toHaveLength(0);
   await user.click(screen.getByText("資金與收益總覽"));
   await screen.findByText("可提領合計 NT$ 930");
