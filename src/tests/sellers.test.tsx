@@ -10,7 +10,7 @@ import { SellersPage, SellerProfilePage } from "@/pages/sellers";
 
 afterEach(() => { vi.restoreAllMocks(); });
 
-async function setup(overrides = {}, fail = false, url = "/sellers") {
+async function setup(overrides = {}, fail = false, url = "/sellers", deliveryOverrides = {}) {
   const user = userEvent.setup();
   const account = {
     id: "seller-id", role: "seller", status: "active", name: "晴天商店",
@@ -52,10 +52,11 @@ async function setup(overrides = {}, fail = false, url = "/sellers") {
     if (path.startsWith("/api/admin/seller-support/list?")) return { rooms: [], total: 0, page: 1, totalPages: 0 };
     if (path.startsWith("/api/admin/seller-support/history/")) return { messages: [] };
     if (path === "/api/admin/delivery/parcel") return {
-      id: "parcel", status: "shipped", LogisticsType: "home_delivery",
+      id: "parcel", status: "shipped", LogisticsType: "home_delivery", createdAt: "2026-12-31T10:28:00Z",
       metadata: { temperature: "refrigerated", dispatch: { method: "carrier", carrier: "黑貓", trackingNumber: "001234" } },
       items: [{ id: "i", productNameAtSale: "晴天傘", product: { sellerId: account.id }, quantity: 2, unitPriceAtSale: 80 }],
       logs: [{ id: "log", status: "shipped", RtnMsg: "物流中心已收件" }],
+      ...deliveryOverrides,
     };
     if (path === "/api/admin/refund/r1") return {
       id: "r1", status: "processing", reason: "破損", paidRefundAmount: 160, quantity: 2,
@@ -450,4 +451,24 @@ it("restores 全部 from the URL and omits the account status filter", async () 
   expect(screen.getByRole("button", { name: "全部 30" })).toHaveAttribute("aria-pressed", "true");
   expect(request.mock.calls[0][0]).toBe("/api/admin/account/list?role=seller&page=1&limit=20");
   expect(screen.getByText("查看詳情")).toHaveAttribute("href", "/sellers/seller-id?status=all");
+});
+
+
+it.each(["home_delivery", "virtual"])("shows creation before manual dispatch for %s and labels the test deadline", async LogisticsType => {
+  await setup({}, false, "/sellers/seller-id?tab=delivery&record=parcel", {
+    LogisticsType, status: "pending", metadata: {}, logs: [],
+    items: [{ id: "i", productNameAtSale: "晴天傘", product: { sellerId: "seller-id" }, quantity: 1,
+      refundWindowSource: "payment_for_testing", refundDeadlineAt: "2027-01-01T05:39:59Z" }],
+  });
+  await screen.findByText("訂單已收到，平台已建立運單");
+  expect(screen.getByText(/測試退貨期限（付款起算）.*2027\/01\/01 13:39/)).toBeInTheDocument();
+  expect(screen.queryByText("尚無處理紀錄")).not.toBeInTheDocument();
+});
+
+it("preserves existing pending history without a second creation entry", async () => {
+  await setup({}, false, "/sellers/seller-id?tab=delivery&record=parcel", {
+    logs: [{ id: "log", status: "pending", message: "已建單" }],
+  });
+  await screen.findByText("已建單");
+  expect(screen.queryByText("訂單已收到，平台已建立運單")).not.toBeInTheDocument();
 });

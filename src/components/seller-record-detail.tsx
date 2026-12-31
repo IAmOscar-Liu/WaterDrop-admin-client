@@ -10,7 +10,7 @@ type Order = { id: string; merchantTradeNo?: string; user?: { name?: string; ema
 type Line = {
   id: string; productNameAtSale: string; quantity: number; unitPriceAtSale?: number;
   variantAtSale?: { name?: string; sku?: string }; product?: { sellerId: string };
-  refundDeadlineAt?: string; refundWindowHoursAtSale?: number | null;
+  refundWindowSource?: "payment_for_testing" | "receipt" | null; refundDeadlineAt?: string | null; refundWindowHoursAtSale?: number | null;
 };
 type RecordInfo = { id: string; status: string; createdAt: string; updatedAt?: string; logs?: Log[] };
 export type Delivery = RecordInfo & {
@@ -109,7 +109,7 @@ function ShipmentInfo({ d, sellerId }: { d: Delivery; sellerId: string }) {
           <div className="min-w-0 break-words">
             <strong>{item.productNameAtSale}</strong>
             <p className="text-slate-500">{item.variantAtSale?.name}　{item.variantAtSale?.sku}</p>
-            {item.refundDeadlineAt && <p className="text-xs text-slate-500">退貨期限　{dateTime(item.refundDeadlineAt)}</p>}
+            {item.refundDeadlineAt && <p className="text-xs text-slate-500">{item.refundWindowSource === "payment_for_testing" ? "測試退貨期限（付款起算）" : "退貨期限"}　{dateTime(item.refundDeadlineAt)}</p>}
           </div>
           <span>{money(item.unitPriceAtSale)} × {item.quantity}</span>
         </div>
@@ -149,6 +149,18 @@ function RefundInfo({ r }: { r: Refund }) {
   </>;
 }
 
+function recordHistory(data: Delivery | Refund): Log[] {
+  const logs = data.logs ?? [];
+  if (!("items" in data) || !["virtual", "home_delivery"].includes(data.LogisticsType)) return logs;
+
+  // Manual shipments are created without a carrier callback. Logs are newest first.
+  if (!data.createdAt || logs.some(log => log.status === "pending")) return logs;
+  return [...logs, {
+    id: "created-" + data.id, status: "pending", createdAt: data.createdAt,
+    message: "訂單已收到，平台已建立運單",
+  }];
+}
+
 export function RecordDetail({ selection: { kind, id }, sellerId, close }: {
   selection: Selection; sellerId: string; close: () => void;
 }) {
@@ -158,6 +170,7 @@ export function RecordDetail({ selection: { kind, id }, sellerId, close }: {
     gcTime: 0, staleTime: 0,
   });
   const data = detail.data;
+  const history = data ? recordHistory(data) : [];
   return <Dialog open onOpenChange={open => { if (!open) close(); }}>
     <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
       <DialogTitle className="flex items-center gap-3 pr-6 text-lg font-semibold">
@@ -169,8 +182,8 @@ export function RecordDetail({ selection: { kind, id }, sellerId, close }: {
         {"items" in data ? <ShipmentInfo d={data} sellerId={sellerId} /> : <RefundInfo r={data} />}
         <section>
           <h3 className="mb-3 font-semibold">處理紀錄</h3>
-          {!data.logs?.length && <p className="text-sm text-slate-500">尚無處理紀錄</p>}
-          {data.logs?.map(log => <div key={log.id} className="ml-1 border-l pb-4 pl-4">
+          {!history.length && <p className="text-sm text-slate-500">尚無處理紀錄</p>}
+          {history.map(log => <div key={log.id} className="ml-1 border-l pb-4 pl-4">
             <div className="flex flex-wrap items-center gap-2">
               <RecordStatus kind={kind} value={log.status} />
               <time className="text-xs text-slate-500">{dateTime(log.createdAt)}</time>
