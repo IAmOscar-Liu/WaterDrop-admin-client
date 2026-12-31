@@ -1,3 +1,4 @@
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   cleanup,
@@ -42,15 +43,15 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
-async function setup(messages = [message], fail = false) {
+async function setup(messages = [message], fail = false, seller = false) {
   const user = userEvent.setup();
   const request = vi
     .spyOn(api, "request")
     .mockImplementation(async (url, opts) => {
       if (url === root + "/events") throw Error("offline");
-      if (url === root + "/sync/list?supportOnly=true&limit=50&page=1")
+      if (url === "/api/admin/seller-support/list?limit=50&page=1" || url === root + "/sync/list?supportOnly=true&limit=50&page=1")
         return { rooms: [room], total: 1, page: 1, totalPages: 1 };
-      if (url.startsWith(root + "/sync/history/")) return { messages };
+      if (url.startsWith("/api/admin/seller-support/history/") || url.startsWith(root + "/sync/history/")) return { messages };
       if (fail && opts?.method === "POST") {
         fail = false;
         throw new ApiError(0, "NETWORK_ERROR");
@@ -63,13 +64,55 @@ async function setup(messages = [message], fail = false) {
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <SupportPage />
+      <MemoryRouter><SupportPage seller={seller} /></MemoryRouter>
     </QueryClientProvider>,
   );
   await user.click(await screen.findByText("小明"));
   await screen.findByRole("button", { name: "回覆" });
   return { user, request, input: screen.getByLabelText("輸入訊息") };
 }
+it("starts a seller conversation only when the admin sends the first message", async () => {
+  const user = userEvent.setup();
+  const base = "/api/admin/seller-support";
+  const recipient = { id: "new-shop", name: "新店家", email: "shop@example.test" };
+  const request = vi.spyOn(api, "request").mockImplementation(async (url) => {
+    if (url.startsWith(base + "/list")) return { rooms: [], total: 0, page: 1, totalPages: 0 };
+    if (url.startsWith(base + "/sellers?")) {
+      const search = new URL(url, "https://example.test").searchParams.get("search");
+      return { sellers: search === "shop" ? [recipient] : [], hasMore: false };
+    }
+    if (url.startsWith(base + "/history/new-shop?")) return { messages: [] };
+    return message;
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter><SupportPage seller /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+  await user.click(screen.getByRole("button", { name: "發起對話" }));
+  await user.type(screen.getByLabelText("搜尋賣家店名或信箱"), "shop");
+  await user.click(await screen.findByRole("button", { name: /新店家/ }));
+  await screen.findByText(/尚無訊息/);
+  expect(request.mock.calls.some(([, options]) => options?.method === "POST")).toBe(false);
+  await user.type(screen.getByLabelText("輸入訊息"), "您好{Enter}");
+  await waitFor(() => expect(request).toHaveBeenCalledWith(
+    base + "/message/new-shop", expect.objectContaining({ method: "POST" }),
+  ));
+});
+
+it("keeps seller replies and read receipts separate from buyer support", async () => {
+  const { user, request, input } = await setup([
+    { ...message, senderType: "seller", isOwn: false, isRead: false },
+  ], false, true);
+  const target = "/api/admin/seller-support/message/room";
+  await waitFor(() => expect(request).toHaveBeenCalledWith(target + "/read", {
+    method: "PUT", body: JSON.stringify({ throughMessageId: "m" }),
+  }));
+  await user.type(input, "您好{Enter}");
+  await waitFor(() => expect(request).toHaveBeenCalledWith(target, expect.objectContaining({ method: "POST" })));
+  expect(request.mock.calls.every(([url]) => url.startsWith("/api/admin/seller-support/"))).toBe(true);
+});
+
 describe("水滴客服", () => {
   it("marks visible messages read and uploads the reply as multipart", async () => {
     const { user, request, input } = await setup([

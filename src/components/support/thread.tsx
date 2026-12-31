@@ -9,11 +9,13 @@ import { api, errorMessage } from "@/lib/api";
 import {
   customer,
   historyPath,
-  key,
+  key as buyerKey,
+  sellerKey,
+  sellerRoot,
   mutate,
   root,
   type HistoryPage,
-  type Room,
+  type Conversation,
   type Message,
 } from "@/lib/support";
 import {
@@ -28,8 +30,10 @@ import { Feedback, ErrorPanel, Loading } from "@/components/feedback";
 import { Bubble, date, type Action } from "./message";
 import { Composer, type Target } from "./composer";
 
-export function Thread({ room, back }: { room: Room; back: () => void }) {
+export function Thread({ room, back, seller = false }: { seller?: boolean; room: Conversation; back: () => void }) {
   const id = room.id;
+  const key = seller ? sellerKey : buyerKey;
+  const base = seller ? sellerRoot : root + "/sync";
   const client = useQueryClient();
   const [target, setTarget] = useState<Target>();
   const [remove, setRemove] = useState<Message>();
@@ -43,7 +47,7 @@ export function Thread({ room, back }: { room: Room; back: () => void }) {
     queryKey: [...key, "history", id, anchor],
     initialPageParam: anchor ? "/around/" + anchor + "?limit=15" : "?limit=40",
     queryFn: ({ pageParam, signal }) =>
-      api.request<HistoryPage>(historyPath(id) + pageParam, { signal }),
+      api.request<HistoryPage>(historyPath(id, base) + pageParam, { signal }),
     getNextPageParam: (p) =>
       p.olderCursor
         ? "?limit=40&before=" + encodeURIComponent(p.olderCursor)
@@ -81,9 +85,9 @@ export function Thread({ room, back }: { room: Room; back: () => void }) {
   const refresh = () => client.invalidateQueries({ queryKey: key });
   const read = useMutation({
     mutationFn: () =>
-      api.request(root + "/sync/message/" + id + "/read", {
+      api.request(base + "/message/" + id + "/read", {
         method: "PUT",
-        body: JSON.stringify({ readerType: "admin" }),
+        body: JSON.stringify(seller ? { throughMessageId: newest?.id } : { readerType: "admin" }),
       }),
     onSuccess: () => {
       void refresh();
@@ -98,7 +102,7 @@ export function Thread({ room, back }: { room: Room; back: () => void }) {
   const unread = messages
     .slice()
     .reverse()
-    .find((m) => m.senderType === "user" && !m.isRead)?.id;
+    .find((m) => m.senderType === (seller ? "seller" : "user") && !m.isRead)?.id;
   const unreadKey = unread || (room.totalUnread && newest ? newest.id : "");
   const acknowledged = useRef("");
   useEffect(() => {
@@ -115,7 +119,7 @@ export function Thread({ room, back }: { room: Room; back: () => void }) {
     }
   }, [visible, away, anchor, unreadKey, read.isPending]);
   const deletion = useMutation({
-    mutationFn: (m: Message) => mutate(id, m),
+    mutationFn: (m: Message) => mutate(id, m, undefined, base),
     onSuccess: () => {
       if (target?.message.id === remove?.id) setTarget(undefined);
       setRemove(undefined);
@@ -244,13 +248,14 @@ export function Thread({ room, back }: { room: Room; back: () => void }) {
               </Button>
             )}
             {!newest && (
-              <p className="text-center text-sm text-slate-500">尚無訊息</p>
+              <p className="text-center text-sm text-slate-500">{seller ? "尚無訊息，傳送第一則訊息即可開始對話。" : "尚無訊息"}</p>
             )}
           </>
         )}
       </div>
-      {!history.error && (
+      {!history.error && (!seller || !history.isPending) && (
         <Composer
+          base={base}
           id={id}
           target={target}
           clear={() => setTarget(undefined)}

@@ -65,7 +65,7 @@ describe("admin navigation", () => {
       .spyOn(api, "request")
       .mockImplementation(async (path) => {
         if (path.endsWith("/events")) throw Error("offline");
-        return { totalUnread: 105 };
+        return { totalUnread: path.includes("seller-support") ? 3 : 105 };
       });
     vi.mocked(useAuth).mockReturnValue({
       ready: true,
@@ -91,14 +91,18 @@ describe("admin navigation", () => {
       </QueryClientProvider>,
     );
     expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(
-      ["儀表板", "用戶同意書管理", "商品分類", "水滴客服", "訂單管理", "物流異常", "付款異常", "轉帳管理", "入金管理", "出金管理", "系統維護"],
+      ["儀表板", "用戶同意書管理", "商品分類", "賣家管理", "訂單管理", "水滴客服", "賣家客服", "物流異常", "付款異常", "轉帳管理", "入金管理", "出金管理", "系統維護"],
     );
     expect(screen.getByRole("link", { name: "儀表板" })).toHaveAttribute(
       "aria-current",
       "page",
     );
     const badge = await screen.findAllByLabelText("105 則未讀訊息");
-    expect(badge).toHaveLength(2);
+    expect(badge).toHaveLength(1);
+    expect(screen.getByText("客服管理")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /賣家客服/ })).toHaveAttribute("href", "/seller-support");
+    expect(await screen.findByLabelText("3 則未讀訊息")).toBeInTheDocument();
+    expect(screen.getByLabelText("108 則未讀訊息")).toBeInTheDocument();
     expect(badge[0]).toHaveTextContent("99+");
     expect(request).toHaveBeenCalledWith(
       "/api/admin/chatroom/sync/support-unread",

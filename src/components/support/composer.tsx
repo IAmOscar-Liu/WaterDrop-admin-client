@@ -8,11 +8,13 @@ import { Feedback } from "@/components/feedback";
 
 export type Target = { mode: "reply" | "edit"; message: Message };
 export function Composer({
+  base,
   id,
   target,
   clear,
   done,
 }: {
+  base?: string;
   id: string;
   target?: Target;
   clear: () => void;
@@ -33,14 +35,14 @@ export function Composer({
   }, [target]);
   const submit = useMutation({
     mutationFn: async () => {
-      if (editing) return mutate(id, target.message, text.trim());
+      if (editing) return mutate(id, target.message, text.trim(), base);
       clientId.current ||= crypto.randomUUID();
       return send(id, {
         content: text.trim(),
         files,
         clientMessageId: clientId.current,
         replyToMessageId: target?.message.id,
-      });
+      }, base);
     },
     onSuccess: () => {
       if (!editing) {

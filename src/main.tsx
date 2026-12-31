@@ -41,6 +41,13 @@ const router = createBrowserRouter(
           })}
         />
         <Route path="/support" element={<SupportPage />} />
+        <Route path="/seller-support" element={<SupportPage key="seller" seller />} />
+        <Route path="/sellers" lazy={async () => ({
+          Component: (await import("@/pages/sellers")).SellersPage,
+        })} />
+        <Route path="/sellers/:sellerId" lazy={async () => ({
+          Component: (await import("@/pages/sellers")).SellerProfilePage,
+        })} />
         <Route path="/orders" lazy={async () => ({
           Component: (await import("@/pages/orders")).OrdersPage,
         })} />

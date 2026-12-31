@@ -145,7 +145,7 @@ export function Bubble({
       className={`group flex flex-col gap-1 py-1.5 ${right ? "items-end" : "items-start"}`}
     >
       <div className="text-xs text-slate-500">
-        {right ? (m.isOwn ? "我" : "水滴客服") : "用戶"} · {clock(m.createdAt)}{" "}
+        {right ? (m.isOwn ? "我" : "水滴客服") : m.senderType === "seller" ? "賣家" : "用戶"} · {clock(m.createdAt)}{" "}
         {m.isEdited && !m.isDeleted && " · 已修改"}{" "}
         {right && m.isRead && " · 已讀"}
       </div>

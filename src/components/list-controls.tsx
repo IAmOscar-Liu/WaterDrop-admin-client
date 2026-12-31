@@ -17,21 +17,27 @@ export function RefreshButton({ queries, disabled = false }: {
   );
 }
 
-export function Pagination({ total, page, size, onPage, onSize, unit = "筆" }: {
+export function Pagination({ total, page, size, onPage, onSize, onResize, unit = "筆" }: {
   total: number;
   page: number;
   size: number;
   onPage: (value: number) => void;
-  onSize: (value: number) => void;
   unit?: string;
-}) {
+} & (
+  | { onSize: (value: number) => void; onResize?: never }
+  | { onResize: (value: number) => void; onSize?: never }
+)) {
   const pages = Math.max(1, Math.ceil(total / size));
   return (
     <footer className="flex flex-wrap items-center gap-3 border-t border-slate-100 p-4 text-sm text-slate-600">
       <span className="mr-auto">共 {total} {unit}</span>
       <div className="flex items-center gap-2">
         每頁
-        <Select value={String(size)} onValueChange={value => { onSize(Number(value)); onPage(1); }}>
+        <Select value={String(size)} onValueChange={value => {
+            // URL-backed views must change size and reset the page in a single navigation.
+            if (onResize) onResize(Number(value));
+            else { onSize(Number(value)); onPage(1); }
+          }}>
           <SelectTrigger aria-label="每頁筆數" className="w-24 bg-white">
             <SelectValue />
           </SelectTrigger>

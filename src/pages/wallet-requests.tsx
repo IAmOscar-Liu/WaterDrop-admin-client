@@ -1,3 +1,4 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Pagination, RefreshButton } from "@/components/list-controls";
 import { StatusCount } from "@/components/status-count";
 import { useQueueStatus } from "@/lib/use-queue-status";
@@ -70,7 +71,7 @@ export function WalletRequests({ direction }: { direction: Direction }) {
           const next = new URLSearchParams({ status });
           for (const key of ["seller", "search", "wallet"]) {
             const value = String(form.get(key) ?? "").trim();
-            if (value) next.set(key, value);
+            if (value && !(key === "wallet" && value === "all")) next.set(key, value);
           }
           setParams(next);
           setMessage("");
@@ -94,16 +95,14 @@ export function WalletRequests({ direction }: { direction: Direction }) {
           placeholder="申請編號（可輸入開頭）"
         />
         {!deposit && (
-          <select
-            className="rounded-lg border px-2"
-            aria-label="錢包"
-            name="wallet"
-            defaultValue={filters.wallet}
-          >
-            <option value="">全部錢包</option>
-            <option value="revenue">收益錢包</option>
-            <option value="advertising">廣告錢包</option>
-          </select>
+          <Select name="wallet" defaultValue={filters.wallet || "all"}>
+            <SelectTrigger aria-label="錢包" className="min-w-32 data-[size=default]:h-9"><SelectValue /></SelectTrigger>
+            <SelectContent position="popper">
+              <SelectItem value="all">全部錢包</SelectItem>
+              <SelectItem value="revenue">收益錢包</SelectItem>
+              <SelectItem value="advertising">廣告錢包</SelectItem>
+            </SelectContent>
+          </Select>
         )}
         <Button className="h-9">
           <Search />

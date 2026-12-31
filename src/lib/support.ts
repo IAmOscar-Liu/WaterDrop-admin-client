@@ -27,10 +27,12 @@ export type Message = {
     attachmentCount: number;
   } | null;
 };
-export type Room = {
+export type Conversation = {
   id: string;
   user: { name: string | null; email: string | null; id: string };
   totalUnread: number;
+};
+export type Room = Conversation & {
   lastMessage: Message;
   lastActivityAt: string;
 };
@@ -47,12 +49,14 @@ export type RoomPage = {
 };
 export const root = "/api/admin/chatroom";
 export const key = ["support"];
-export const historyPath = (id: string) => root + "/sync/history/" + id;
+export const sellerRoot = "/api/admin/seller-support";
+export const sellerKey = ["seller-support"];
+export const historyPath = (id: string, base = root + "/sync") => base + "/history/" + id;
 export const preview = (m: Message) =>
   m.isDeleted
     ? "此訊息已刪除"
     : m.content?.trim() || m.attachments?.[0]?.name || "附件";
-export const customer = (r: Room) => r.user.name || r.user.email || r.user.id;
+export const customer = (r: Conversation) => r.user.name || r.user.email || r.user.id;
 export function canChange(m: Message, now = Date.now()) {
   if (!m.isOwn || m.isDeleted || m.senderType !== "admin") return false;
   if (m.mutationWindowMinutes === null) return true;
@@ -83,8 +87,8 @@ export type Draft = {
   clientMessageId: string;
   replyToMessageId?: string;
 };
-export function send(id: string, { files, ...payload }: Draft) {
-  const path = root + "/sync/message/" + id;
+export function send(id: string, { files, ...payload }: Draft, base = root + "/sync") {
+  const path = base + "/message/" + id;
   if (!files.length)
     return api.request<Message>(path, {
       method: "POST",
@@ -95,8 +99,8 @@ export function send(id: string, { files, ...payload }: Draft) {
   files.forEach((f) => body.append("files", f));
   return api.request<Message>(path + "/attachments", { method: "POST", body });
 }
-export function mutate(id: string, m: Message, content?: string) {
-  return api.request(root + "/sync/message/" + id + "/" + m.id, {
+export function mutate(id: string, m: Message, content?: string, base = root + "/sync") {
+  return api.request(base + "/message/" + id + "/" + m.id, {
     method: content === undefined ? "DELETE" : "PATCH",
     body: JSON.stringify({ expectedVersion: m.version, content }),
   });
@@ -104,8 +108,8 @@ export function mutate(id: string, m: Message, content?: string) {
 
 // Treat events as invalidations. The scoped REST endpoints supply the authoritative
 // messages and ownership, including after reconnects and missed events.
-export async function listen(signal: AbortSignal, refresh: () => void) {
-  const response = await api.request<Response>(root + "/events", {
+export async function listen(signal: AbortSignal, refresh: () => void, endpoint = root) {
+  const response = await api.request<Response>(endpoint + "/events", {
     headers: { Accept: "text/event-stream" },
     signal,
   });

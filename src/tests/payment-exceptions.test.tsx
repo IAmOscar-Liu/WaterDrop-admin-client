@@ -1,3 +1,4 @@
+import { chooseOption } from "./choose-option";
 import { MemoryRouter } from "react-router-dom";
 import { QueueCount } from "@/components/layout";
 import { afterEach, expect, it, vi } from "vitest";
@@ -47,7 +48,7 @@ it("records a completed review with trimmed notes and no client supplied actor",
   const dialog = within(screen.getByRole("dialog"));
   const confirm = dialog.getByText("確認結案");
   expect(confirm).toBeDisabled();
-  await user.selectOptions(dialog.getByRole("combobox"), "refunded");
+  await chooseOption(user, dialog.getByRole("combobox"), "已退款");
   await user.type(dialog.getByRole("textbox"), "   ");
   expect(confirm).toBeDisabled();
   await user.type(dialog.getByRole("textbox"), "R123");
@@ -66,7 +67,7 @@ it("blocks duplicate review after another administrator resolves the case", asyn
   const { user, request } = setup();
   await user.click(await screen.findByText("核對款項"));
   request.mockRejectedValueOnce(new ApiError(409, "CONFLICT"));
-  await user.selectOptions(screen.getByRole("combobox"), "other");
+  await chooseOption(user, screen.getByRole("combobox"), "其他");
   await user.type(screen.getByRole("textbox"), "已核對");
   await user.click(screen.getByText("確認結案"));
   expect(await screen.findByRole("alert")).toHaveTextContent("已結案");
@@ -111,7 +112,7 @@ it("requires explicit zero-cost evidence for a shortage subsidy credit", async (
   const {user,request} = setup(false,true);
   await user.click(await screen.findByText("核對物流"));
   const dialog = within(screen.getByRole("dialog"));
-  await user.selectOptions(dialog.getByRole("combobox"),"handled");
+  await chooseOption(user, dialog.getByRole("combobox"), "物流已處理");
   await user.type(dialog.getByRole("textbox"),"核對完成");
   expect(dialog.getByRole("checkbox")).not.toBeChecked();
   await user.click(dialog.getByRole("checkbox"));

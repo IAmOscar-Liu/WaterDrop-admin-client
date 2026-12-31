@@ -1,3 +1,4 @@
+import { HomeDispatch, type Dispatch } from "@/components/home-dispatch";
 import { Pagination, RefreshButton } from "@/components/list-controls";
 import { StatusTabs, type Counts } from "@/components/status-count";
 import { Badge } from "@/components/ui/badge";
@@ -85,6 +86,8 @@ type Order = {
     merchantTradeNo: string;
     status: string;
     LogisticsType?: string;
+    metadata?: { temperature?: string; dispatch?: Dispatch } | null;
+    freight?: { id: string; paid: string | null; state: "review" | "reserved" | "refunded" | "open"; refundId: string | null }[];
     LogisticsSubType?: string;
     RtnMsg?: string;
   }[];
@@ -322,8 +325,10 @@ function OrderItems({ items }: { items: Order["items"] }) {
 
 function Shipment({
   delivery: d,
+  paid,
   items,
 }: {
+  paid: boolean;
   delivery: Order["deliveries"][number];
   items: Order["items"];
 }) {
@@ -345,7 +350,7 @@ function Shipment({
       : virtual
         ? "虛擬商品"
         : d.LogisticsType === "home_delivery"
-          ? "宅配"
+          ? d.metadata?.temperature === "refrigerated" ? "冷藏宅配" : d.metadata?.temperature === "ambient" ? "常溫宅配" : "宅配（溫層待確認）"
           : d.LogisticsSubType || "其他配送";
   const tone: Record<string, string> = {
     pending: "bg-amber-50 text-amber-800",
@@ -366,6 +371,16 @@ function Shipment({
           {shipping[d.status] ?? d.status}
         </Badge>
       </div>
+      {d.LogisticsType === "home_delivery" && <HomeDispatch delivery={d} paid={paid && !!lines.length} />}
+      {!virtual && !d.freight?.length && <p className="mt-2 text-sm text-amber-800">缺少原運費紀錄，請查核</p>}
+      {!virtual && d.freight?.map(f => (
+        <div key={f.id} className="mt-2 text-sm tabular-nums">
+          {f.paid == null ? "原運費待查核" : `原運費實收 ${money(Number(f.paid))}`}
+          {f.state === "reserved" && " · 已保留退款"}
+          {f.state === "refunded" && " · 已退還"}
+          {f.refundId && <div className="break-all text-xs text-slate-500">退款編號 {f.refundId}</div>}
+        </div>
+      ))}
       <div className="mt-2 flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-baseline gap-3">
           <span className="shrink-0 text-slate-500">店家</span>
@@ -404,10 +419,10 @@ function Shipment({
       </div>
       <div className="mt-2 flex items-center gap-3">
         <span className="shrink-0 text-slate-500">
-          {d.merchantTradeNo ? "物流單號" : "運單 ID"}
+          {d.merchantTradeNo ? (d.LogisticsType === "home_delivery" ? "平台運單編號" : "物流單號") : "運單 ID"}
         </span>
         <CopyValue
-          label={d.merchantTradeNo ? "物流單號" : "運單 ID"}
+          label={d.merchantTradeNo ? (d.LogisticsType === "home_delivery" ? "平台運單編號" : "物流單號") : "運單 ID"}
           value={d.merchantTradeNo || d.id}
         />
       </div>
@@ -533,7 +548,7 @@ function Details({ id, close }: { id: string; close: () => void }) {
                 <p className="text-slate-500">尚無運單</p>
               )}
               {o.deliveries.map((d) => (
-                <Shipment key={d.id} delivery={d} items={o.items} />
+                <Shipment key={d.id} paid={o.orderStatus === "paid"} delivery={d} items={o.items} />
               ))}
             </section>
           </>

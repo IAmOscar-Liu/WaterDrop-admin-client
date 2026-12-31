@@ -191,6 +191,11 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
           </DialogTitle>
           <DialogDescription>{manual ? "人工匯款登記" : card ? (__API_ENV__ === "stg" ? "綠界正式刷退" : row.history[0]?.route === "sandbox" ? "綠界測試環境刷退" : "歷史模擬刷退") : "模擬銀行，未實際匯款"} · {labels[row.status]}</DialogDescription>
         </DialogHeader>
+        {row.orderId && (
+          <a className="text-sm text-blue-700 underline" href={`/orders?orderId=${row.orderId}`} target="_blank" rel="noreferrer">
+            查看原運單與運費退款紀錄
+          </a>
+        )}
         <dl className="grid grid-cols-[6rem_1fr] gap-y-2 text-sm">
           {Object.entries({
             申請編號: row.id,

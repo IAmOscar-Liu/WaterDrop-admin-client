@@ -1,3 +1,4 @@
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Pagination, RefreshButton } from "@/components/list-controls";
 import { StatusTabs, type Counts } from "@/components/status-count";
 import { useQueueStatus } from "@/lib/use-queue-status";
@@ -220,23 +221,20 @@ function Review({
             </p>
             <label className="block text-sm font-medium">
               處理結果
-              <select
-                required
-                className={field + " mt-1"}
-                value={outcome}
-                onChange={(e) => { setOutcome(e.target.value); setReverse(false); }}
-              >
-                <option value="">請選擇</option>
-                {delivery ? (
-                  <option value="handled">物流已處理</option>
-                ) : (
-                  <>
-                    <option value="refunded">已退款</option>
-                    <option value="fulfilled">已人工履約</option>
-                  </>
-                )}
-                <option value="other">其他</option>
-              </select>
+              <Select required value={outcome} onValueChange={value => { setOutcome(value); setReverse(false); }}>
+                <SelectTrigger className="mt-1 w-full" aria-label="處理結果"><SelectValue placeholder="請選擇" /></SelectTrigger>
+                <SelectContent position="popper">
+                  {delivery ? (
+                    <SelectItem value="handled">物流已處理</SelectItem>
+                  ) : (
+                    <>
+                      <SelectItem value="refunded">已退款</SelectItem>
+                      <SelectItem value="fulfilled">已人工履約</SelectItem>
+                    </>
+                  )}
+                  <SelectItem value="other">其他</SelectItem>
+                </SelectContent>
+              </Select>
             </label>
             {delivery && shippingTotal > 0 && (
               <div className="space-y-2 rounded-lg border border-teal-200 bg-teal-50 p-3 text-sm">

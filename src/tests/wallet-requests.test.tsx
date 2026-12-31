@@ -1,3 +1,4 @@
+import { chooseOption } from "./choose-option";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -166,4 +167,14 @@ it("leaves simulated payments to the worker", async () => {
   await click("查看詳情");
   await screen.findByText(/系統將自動結案/);
   expect(screen.queryByText("確認付款完成")).toBeNull();
+});
+
+it("filters withdrawals by wallet and clears the filter with 全部錢包", async () => {
+  const { user, click, mock } = setup("withdrawal");
+  await chooseOption(user, screen.getByLabelText("錢包"), "收益錢包");
+  await click("查詢");
+  await waitFor(() => expect(mock.mock.calls.at(-1)?.[0]).toContain("wallet=revenue"));
+  await chooseOption(user, screen.getByLabelText("錢包"), "全部錢包");
+  await click("查詢");
+  await waitFor(() => expect(mock.mock.calls.at(-1)?.[0]).not.toContain("wallet="));
 });

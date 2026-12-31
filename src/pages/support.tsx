@@ -1,32 +1,49 @@
 import { RefreshButton } from "@/components/list-controls";
 import { useSupport, UnreadBadge } from "@/components/support/unread";
 import { useState } from "react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { MessagesSquare, Search } from "lucide-react";
 import { api } from "@/lib/api";
 import {
   customer,
-  key,
+  key as buyerKey,
+  sellerKey,
+  sellerRoot,
   preview,
   root,
   type RoomPage,
-  type Room,
+  type Conversation,
 } from "@/lib/support";
 import { ErrorPanel, Loading } from "@/components/feedback";
 import { Button } from "@/components/ui/button";
+import { SellerPicker } from "@/components/support/seller-picker";
 import { Thread } from "@/components/support/thread";
 import { clock, date } from "@/components/support/message";
 
-export function SupportPage() {
-  const { live } = useSupport();
-  const [selected, select] = useState<Room>();
+export function SupportPage({ seller = false }: { seller?: boolean }) {
+  const key = seller ? sellerKey : buyerKey;
+  const support = useSupport();
+  const live = seller ? support.sellerLive : support.live;
+  const listPath = seller ? sellerRoot + "/list?" : root + "/sync/list?supportOnly=true&";
+  const [params, setParams] = useSearchParams();
+  const sellerId = seller ? params.get("sellerId") : null;
+  const [selected, setSelected] = useState<Conversation>();
+  function select(room?: Conversation) {
+    setSelected(room);
+    if (!seller) return;
+    const next = new URLSearchParams(params);
+    if (room) next.set("sellerId", room.id);
+    else next.delete("sellerId");
+    setParams(next);
+  }
   const [search, setSearch] = useState("");
   const list = useInfiniteQuery({
     queryKey: [...key, "rooms"],
     initialPageParam: 1,
     queryFn: ({ pageParam, signal }) =>
       api.request<RoomPage>(
-        root + "/sync/list?supportOnly=true&limit=50&page=" + pageParam,
+        listPath + "limit=50&page=" + pageParam,
         { signal },
       ),
     getNextPageParam: (p) => (p.page < p.totalPages ? p.page + 1 : undefined),
@@ -43,11 +60,30 @@ export function SupportPage() {
       .toLowerCase()
       .includes(search.trim().toLowerCase()),
   );
-  const current = rooms.find((r) => r.id === selected?.id) ?? selected;
+  const id = seller ? sellerId : selected?.id;
+  const room = rooms.find(r => r.id === id) ?? (selected?.id === id ? selected : undefined);
+  // New conversations and older threads may be absent from the loaded room pages.
+  const recipient = useQuery({
+    queryKey: ["sellers", "support-recipient", sellerId],
+    enabled: !!sellerId && !room && !list.isPending,
+    queryFn: async ({ signal }): Promise<Conversation | null> => {
+      const account = await api.request<Conversation["user"] & {
+        role: string; status: string; deletedAt?: string | null; isEmailVerified: boolean; isProfileComplete: boolean;
+      }>("/api/admin/account/" + encodeURIComponent(sellerId!), { signal });
+      if (account.id !== sellerId || account.role !== "seller" || account.status !== "active"
+        || account.deletedAt || !account.isEmailVerified || !account.isProfileComplete) {
+        return null;
+      }
+      const { id, name, email } = account;
+      return { id, user: { id, name, email }, totalUnread: 0 };
+    },
+    retry: false, gcTime: 0,
+  });
+  const current = room ?? recipient.data;
   return (
     <div className="flex h-[calc(100dvh-10rem)] min-h-[480px] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <aside
-        className={`w-full min-w-0 flex-col border-r lg:flex lg:w-[32%] lg:min-w-64 lg:max-w-96 ${current ? "hidden" : "flex"}`}
+        className={`w-full min-w-0 flex-col border-r lg:flex lg:w-[32%] lg:min-w-64 lg:max-w-96 ${current || sellerId ? "hidden" : "flex"}`}
       >
         <div className="space-y-3 border-b p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -65,12 +101,18 @@ export function SupportPage() {
             </span>
             <RefreshButton queries={[list]} />
           </div>
+          {seller && (
+            <SellerPicker onSelect={(user) => {
+              setSearch("");
+              select({ id: user.id, user, totalUnread: 0 });
+            }} />
+          )}
           <label className="flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-slate-500">
             <Search className="size-4" />
             <input
               type="search"
               className="min-w-0 flex-1 text-sm text-slate-900 outline-none"
-              placeholder="搜尋已載入的姓名或信箱"
+              placeholder={seller ? "搜尋已載入的店名或信箱" : "搜尋已載入的姓名或信箱"}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -130,15 +172,24 @@ export function SupportPage() {
       </aside>
       {current ? (
         <Thread
+          seller={seller}
           key={current.id}
           room={current}
           back={() => select(undefined)}
         />
+      ) : sellerId ? (
+        <div className="flex-1 p-4">
+          {recipient.error || recipient.data === null ? <>
+            <Button variant="ghost" onClick={() => select(undefined)}>返回對話清單</Button>
+            {recipient.error ? <ErrorPanel error={recipient.error} onRetry={() => recipient.refetch()} />
+              : <p role="alert" className="p-4 text-sm">目前無法聯絡此賣家。</p>}
+          </> : <Loading />}
+        </div>
       ) : (
         <div className="hidden flex-1 flex-col items-center justify-center gap-3 bg-slate-50 text-slate-500 lg:flex">
           <MessagesSquare className="size-10 text-slate-400" />
-          <h2 className="font-semibold text-slate-800">水滴客服</h2>
-          <p className="text-sm">從左側選擇對話，查看訊息並回覆用戶。</p>
+          <h2 className="font-semibold text-slate-800">{seller ? "賣家客服" : "水滴客服"}</h2>
+          <p className="text-sm">{seller ? "選擇對話，或按「發起對話」聯絡賣家。" : "從左側選擇對話，查看訊息並回覆用戶。"}</p>
         </div>
       )}
     </div>

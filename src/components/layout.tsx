@@ -8,8 +8,10 @@ import { NavLink, Outlet, useLocation, Navigate } from "react-router-dom";
 import {
   ArrowDownLeft, ArrowUpRight, Truck, CreditCard,
   ShoppingBag,
+  UsersRound,
   Tags,
   MessagesSquare,
+  Store,
   Wrench,
   ReceiptText,
   LayoutDashboard,
@@ -59,8 +61,12 @@ function Sidebar({ close }: { close?: () => void }) {
             { to: "/dashboard", label: "儀表板", icon: LayoutDashboard },
             { to: "/consents", label: "用戶同意書管理", icon: FileCheck2 },
             { to: "/categories", label: "商品分類", icon: Tags },
-            { to: "/support", label: "水滴客服", icon: MessagesSquare },
+            { to: "/sellers", label: "賣家管理", icon: UsersRound },
             { to: "/orders", label: "訂單管理", icon: ShoppingBag },
+          ] },
+          { title: "客服管理", links: [
+            { to: "/support", label: "水滴客服", icon: MessagesSquare },
+            { to: "/seller-support", label: "賣家客服", icon: Store },
           ] },
           { title: "異常管理", links: [
             { to: "/delivery-exceptions", label: "物流異常", icon: Truck },
@@ -91,6 +97,7 @@ function Sidebar({ close }: { close?: () => void }) {
               {to === "/buyer-transfers" && <TransferReviewCount sidebar />}
               {to === "/deposits" && <WalletCount direction="deposit" />}
               {to === "/withdrawals" && <WalletCount direction="withdrawal" />}
+              {to === "/seller-support" && <UnreadBadge audience="seller" className="ml-auto" />}
               {to === "/support" && <UnreadBadge className="ml-auto" />}
             </NavLink>
             ))}
@@ -121,11 +128,15 @@ export function ProtectedLayout() {
     ? "分類商品"
     : location.pathname === "/categories"
       ? "商品分類"
+      : location.pathname === "/seller-support"
+        ? "賣家客服"
       : location.pathname === "/support"
         ? "水滴客服"
         : location.pathname === "/buyer-transfers" ? "轉帳管理"
         : location.pathname === "/deposits" ? "入金管理"
         : location.pathname === "/withdrawals" ? "出金管理"
+        : location.pathname.startsWith("/sellers/") ? "賣家詳情"
+        : location.pathname === "/sellers" ? "賣家管理"
         : location.pathname === "/orders" ? "訂單管理"
         : location.pathname === "/delivery-exceptions" ? "物流異常"
         : location.pathname === "/payment-exceptions"
@@ -161,7 +172,7 @@ export function ProtectedLayout() {
                 onClick={() => setMobileOpen(true)}
               >
                 <Menu />
-                <UnreadBadge className="absolute -right-2 -top-2" />
+                <UnreadBadge audience="all" className="absolute -right-2 -top-2" />
               </Button>
               <PanelLeft className="hidden size-[18px] text-slate-400 md:block" />
               <span className="hidden h-4 w-px bg-slate-200 md:block" />

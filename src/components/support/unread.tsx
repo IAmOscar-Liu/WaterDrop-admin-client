@@ -6,14 +6,21 @@ import {
   type ReactNode,
 } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { key, listen, root } from "@/lib/support";
+import { key, listen, root, sellerRoot, sellerKey } from "@/lib/support";
 import { api } from "@/lib/api";
 
-const SupportContext = createContext({ live: false, totalUnread: 0 });
+const SupportContext = createContext({ live: false, totalUnread: 0, sellerLive: false, sellerUnread: 0 });
 export const useSupport = () => useContext(SupportContext);
 
 export function SupportProvider({ children }: { children: ReactNode }) {
-  const live = useSupportEvents();
+  const live = useSupportEvents(root, key);
+  const sellerLive = useSupportEvents(sellerRoot, sellerKey);
+  const seller = useQuery({
+    queryKey: [...sellerKey, "unread"],
+    queryFn: ({ signal }) =>
+      api.request<{ totalUnread: number }>(sellerRoot + "/unread", { signal }),
+    staleTime: 0,
+  });
   const { data } = useQuery({
     queryKey: [...key, "unread"],
     queryFn: ({ signal }) =>
@@ -24,7 +31,7 @@ export function SupportProvider({ children }: { children: ReactNode }) {
   });
   return (
     <SupportContext.Provider
-      value={{ live, totalUnread: data?.totalUnread ?? 0 }}
+      value={{ sellerLive, sellerUnread: seller.data?.totalUnread ?? 0, live, totalUnread: data?.totalUnread ?? 0 }}
     >
       {children}
     </SupportContext.Provider>
@@ -32,14 +39,16 @@ export function SupportProvider({ children }: { children: ReactNode }) {
 }
 
 export function UnreadBadge({
+  audience = "buyer",
   count,
   className = "",
 }: {
+  audience?: "buyer" | "seller" | "all";
   count?: number;
   className?: string;
 }) {
-  const { totalUnread } = useSupport();
-  const n = count ?? totalUnread;
+  const { totalUnread, sellerUnread } = useSupport();
+  const n = count ?? (audience === "all" ? totalUnread + sellerUnread : audience === "seller" ? sellerUnread : totalUnread);
   if (!n) return null;
   return (
     <span
@@ -51,7 +60,7 @@ export function UnreadBadge({
   );
 }
 
-function useSupportEvents() {
+function useSupportEvents(endpoint: string, key: string[]) {
   const client = useQueryClient();
   const [live, setLive] = useState(false);
   useEffect(() => {
@@ -72,7 +81,7 @@ function useSupportEvents() {
             setLive(true);
             schedule();
           }
-        });
+        }, endpoint);
       } catch {
         /* On disconnect refresh via polling while the stream reconnects. */
       }
@@ -87,7 +96,7 @@ function useSupportEvents() {
       clearTimeout(timer);
       clearTimeout(retry);
     };
-  }, [client]);
+  }, [client, key, endpoint]);
   useEffect(() => {
     const timer = setInterval(
       () => {
@@ -96,6 +105,6 @@ function useSupportEvents() {
       live ? 60000 : 8000,
     );
     return () => clearInterval(timer);
-  }, [live, client]);
+  }, [live, client, key]);
   return live;
 }
