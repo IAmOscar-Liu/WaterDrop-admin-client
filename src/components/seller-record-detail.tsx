@@ -1,3 +1,4 @@
+import { thresholdLabel, type ShippingInfo } from "@/lib/shipping-threshold";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
@@ -6,8 +7,9 @@ import { ErrorPanel, Loading } from "./feedback";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
 
 type Log = { id: string; status: string; createdAt: string; message?: string; RtnMsg?: string; RtnCode?: string };
-type Order = { id: string; merchantTradeNo?: string; user?: { name?: string; email?: string } };
+type Order = { shippingInfo?: ShippingInfo | null; id: string; merchantTradeNo?: string; user?: { name?: string; email?: string } };
 type Line = {
+  productVariantId?: string;
   id: string; productNameAtSale: string; quantity: number; unitPriceAtSale?: number;
   variantAtSale?: { name?: string; sku?: string }; product?: { sellerId: string };
   refundWindowSource?: "payment_for_testing" | "receipt" | null; refundDeadlineAt?: string | null; refundWindowHoursAtSale?: number | null;
@@ -90,6 +92,7 @@ function ShipmentInfo({ d, sellerId }: { d: Delivery; sellerId: string }) {
   const dispatch = d.metadata?.dispatch;
   const home = d.homeDeliveryData;
   const store = d.cvsStoreInfo;
+  const discount = thresholdLabel(d.order?.shippingInfo, d, d.items.filter(i => i.product?.sellerId === sellerId));
   return <>
     <Fields title="配送資訊" rows={[
       ["訂單編號", d.order?.merchantTradeNo || d.order?.id], ["平台運單編號", d.merchantTradeNo],
@@ -98,6 +101,7 @@ function ShipmentInfo({ d, sellerId }: { d: Delivery; sellerId: string }) {
       ["物流單號", dispatch?.trackingNumber || d.AllPayLogisticsID], ["寄件編號", d.CVSPaymentNo],
       ["收件人", home?.name], ["聯絡電話", home?.phone], ["收件地址", home?.address],
       ["取貨門市", store?.storeName], ["門市地址", store?.storeAddress],
+      [discount ?? "運費減免", discount ? "− " + money(d.feeDeduction) : undefined],
       ["實收運費", d.fee == null ? undefined : money(d.fee - (d.feeDeduction ?? 0))],
       ["確認送達時間", d.receivedAt && dateTime(d.receivedAt)], ["親送備註", dispatch?.note],
       ["物流回報", d.RtnMsg],

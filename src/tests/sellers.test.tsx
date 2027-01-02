@@ -10,6 +10,12 @@ import { SellersPage, SellerProfilePage } from "@/pages/sellers";
 
 afterEach(() => { vi.restoreAllMocks(); });
 
+// The shared shipping rate lookup uses POST to read a batch of account IDs.
+function readOnly([path, options]: Parameters<typeof api.request>) {
+  return !options?.method || (path === "/api/delivery/shipping-fee" && options.method === "POST" &&
+    options.body === JSON.stringify({ accountIds: ["seller-id"] }));
+}
+
 async function setup(overrides = {}, fail = false, url = "/sellers", deliveryOverrides = {}) {
   const user = userEvent.setup();
   const account = {
@@ -21,6 +27,10 @@ async function setup(overrides = {}, fail = false, url = "/sellers", deliveryOve
   };
   let deleted = false;
   const request = vi.spyOn(api, "request").mockImplementation(async (path, options) => {
+    if (path === "/api/delivery/shipping-fee") return {
+      "seller-id": { UNIMARTC2CFreeShippingThreshold: 199, FAMIC2CFreeShippingThreshold: 199,
+        homeDeliveryFreeShippingThreshold: 1200, homeDeliveryRefrigFreeShippingThreshold: 500 },
+    };
     if (path.startsWith("/api/admin/account/list?"))
       return { accounts: [{ ...account }], counts: { all: 30, active: 25, inactive: 5, banned: 0 }, total: 30, totalPages: 2 };
     if (path === "/api/admin/account/seller-id") {
@@ -137,7 +147,7 @@ it.each(["停用", "封鎖"])("explains %s before any account write and supports
   await user.click(screen.getByRole("checkbox"));
   expect(confirm).toBeDisabled();
   await user.click(screen.getByText("取消"));
-  expect(request.mock.calls.every(([, options]) => !options?.method)).toBe(true);
+  expect(request.mock.calls.every(readOnly)).toBe(true);
 });
 
 it("shows seller details and requires confirmation before submitting only the status", async () => {
@@ -201,7 +211,7 @@ it("opens the selected seller's support thread without sending a message", async
   expect(screen.queryByRole("dialog")).toBeNull();
   await screen.findByLabelText("輸入訊息");
   expect(request).toHaveBeenCalledWith("/api/admin/seller-support/history/seller-id?limit=40", expect.anything());
-  expect(request.mock.calls.every(([, options]) => !options?.method)).toBe(true);
+  expect(request.mock.calls.every(readOnly)).toBe(true);
 });
 
 it("uses product photos then variant photos and never the shop avatar", async () => {
@@ -233,7 +243,7 @@ it("shows shop contact details, opens its ad and keeps shipments and returns rea
   expect(screen.queryByText("登記出貨")).not.toBeInTheDocument();
   await user.click(screen.getByText("退貨與退款"));
   await screen.findByText(/破損/);
-  expect(request.mock.calls.every(([, opts]) => !opts?.method)).toBe(true);
+  expect(request.mock.calls.every(readOnly)).toBe(true);
 });
 
 it("requires a separate confirmation for product and account soft deletion", async () => {
@@ -293,7 +303,7 @@ it("filters each seller tab independently and reads shipment and return history 
   await user.keyboard("{Escape}");
   await user.click(screen.getByText("運單"));
   expect(screen.getByLabelText("運單狀態")).toHaveTextContent("已出貨");
-  expect(request.mock.calls.every(([, options]) => !options?.method)).toBe(true);
+  expect(request.mock.calls.every(readOnly)).toBe(true);
 });
 
 it("loads only the selected seller report, carries Taipei dates through dialogs and paginates on demand", async () => {
@@ -338,7 +348,7 @@ it("loads only the selected seller report, carries Taipei dates through dialogs 
     expect(query.get("startAt")).toBe("2026-12-01T00:00:00.000+08:00");
     expect(query.get("endAt")).toBe("2026-12-31T23:59:59.999+08:00");
   }
-  expect(request.mock.calls.every(([, options]) => !options?.method)).toBe(true);
+  expect(request.mock.calls.every(readOnly)).toBe(true);
 });
 
 it("matches Horizon calendar presets at Taipei midnight and supports one-sided dates", async () => {
@@ -415,7 +425,8 @@ it("restores a revenue dialog directly without first loading unrelated tabs", as
   expect(dialog.getByLabelText("明細結束日期")).toHaveValue("2026-11-30");
   expect(dialog.getByText("2 / 3")).toBeInTheDocument();
   const paths = request.mock.calls.map(([path]) => path);
-  expect(paths).toHaveLength(3);
+  expect(paths).toContain("/api/delivery/shipping-fee");
+  expect(paths).toHaveLength(4);
   expect(paths).toContain("/api/admin/seller-earnings/overview?sellerId=seller-id");
   expect(paths.find(path => path.includes("/orders?"))).toContain("page=2&limit=10");
   await user.keyboard("{Escape}");
@@ -426,7 +437,7 @@ it("restores the selected delivery and returns to the original filtered seller p
   const { request, user } = await setup({}, false,
     "/sellers/seller-id?search=a%2Bb&page=2&size=10&status=active&tab=delivery&deliveryStatus=shipped&deliverySize=50&record=parcel");
   await screen.findByText("物流中心已收件");
-  expect(request.mock.calls[1][0]).toBe("/api/admin/delivery/list?sellerId=seller-id&page=1&limit=50&status=shipped");
+  expect(request.mock.calls.map(([path]) => path)).toContain("/api/admin/delivery/list?sellerId=seller-id&page=1&limit=50&status=shipped");
   await user.keyboard("{Escape}");
   await user.click(screen.getByText(/返回賣家管理/));
   await screen.findByText("查看詳情");
@@ -439,7 +450,7 @@ it("ignores unlisted record IDs and destructive actions in a profile link", asyn
   const { request } = await setup({}, false, "/sellers/seller-id?tab=refund&record=other&action=delete&acknowledged=true");
   await screen.findByRole("button", { name: "查看" });
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(request.mock.calls).toHaveLength(2);
+  expect(request.mock.calls.filter(([path]) => path !== "/api/delivery/shipping-fee")).toHaveLength(2);
 });
 
 it("keeps an invalid detail URL within the 30-day default", async () => {
@@ -458,7 +469,7 @@ it("restores a new seller thread on a direct support link without sending anythi
   await screen.findByLabelText("輸入訊息");
   expect(screen.getByText("晴天商店")).toBeInTheDocument();
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(request.mock.calls.every(([, options]) => !options?.method)).toBe(true);
+  expect(request.mock.calls.every(readOnly)).toBe(true);
 });
 
 it("keeps unavailable sellers out of the composer when opening saved support links", async () => {
@@ -493,4 +504,22 @@ it("preserves existing pending history without a second creation entry", async (
   });
   await screen.findByText("已建單");
   expect(screen.queryByText("訂單處理中(賣家已收到訂單資料)")).not.toBeInTheDocument();
+});
+
+it("separates current channel settings from the saved delivery threshold", async () => {
+  await setup({}, false, "/sellers/seller-id?tab=delivery&record=parcel", {
+    fee: 120, feeDeduction: 120,
+    order: { shippingInfo: { nonCvsPickupGroup: [
+      { products: [{ variantId: "other" }], freeShippingThreshold: 600 },
+      { products: [{ variantId: "v" }], freeShippingThreshold: 900 },
+    ] } },
+    items: [{ id: "i", productVariantId: "v", productNameAtSale: "晴天傘", quantity: 2,
+      unitPriceAtSale: 600, product: { sellerId: "seller-id" } }],
+  });
+  const rates = within(await screen.findByLabelText("目前免運門檻"));
+  expect(await rates.findAllByText("滿 NT$ 199 免運")).toHaveLength(2);
+  expect(rates.getByText("萊爾富").parentElement).toHaveTextContent("未設定");
+  expect(rates.getByText("常溫宅配").parentElement).toHaveTextContent("滿 NT$ 1,200 免運");
+  expect(rates.getByText("冷藏宅配").parentElement).toHaveTextContent("滿 NT$ 500 免運");
+  expect((await screen.findByText("運費減免(滿 NT$ 900 免運)")).parentElement).toHaveTextContent("− NT$ 120");
 });

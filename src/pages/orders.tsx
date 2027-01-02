@@ -1,3 +1,4 @@
+import { thresholdLabel, type ShippingInfo } from "@/lib/shipping-threshold";
 import { HomeDispatch, type Dispatch } from "@/components/home-dispatch";
 import { Pagination, RefreshButton } from "@/components/list-controls";
 import { StatusTabs, type Counts } from "@/components/status-count";
@@ -68,8 +69,10 @@ type Order = {
   orderStatus: keyof typeof states;
   orderPayment: "Credit" | "ATM";
   user?: { id: string; name?: string; email?: string };
+  shippingInfo?: ShippingInfo | null;
   items: {
     id: string;
+    productVariantId?: string;
     deliveryId?: string | null;
     productNameAtSale: string;
     seller?: { id: string; name: string } | null;
@@ -87,6 +90,8 @@ type Order = {
     status: string;
     LogisticsType?: string;
     metadata?: { temperature?: string; dispatch?: Dispatch } | null;
+    fee?: number;
+    feeDeduction?: number;
     freight?: { id: string; paid: string | null; state: "review" | "reserved" | "refunded" | "open"; refundId: string | null }[];
     LogisticsSubType?: string;
     RtnMsg?: string;
@@ -337,13 +342,16 @@ function deliveryMessage(status: string, virtual: boolean) {
 
 function Shipment({
   delivery: d,
+  shippingInfo,
   items,
 }: {
   delivery: Order["deliveries"][number];
+  shippingInfo: Order["shippingInfo"];
   items: Order["items"];
 }) {
   const sellers = new Map<string, string>();
   const lines = items.filter((item) => item.deliveryId === d.id);
+  const discount = thresholdLabel(shippingInfo, d, lines);
   const quantity = lines.reduce((sum, item) => sum + item.quantity, 0);
   for (const item of lines) {
     if (item.seller) sellers.set(item.seller.id, item.seller.name);
@@ -419,6 +427,12 @@ function Shipment({
           </DialogContent>
         </Dialog>
       </div>
+      {discount && (
+        <div className="mt-2 flex flex-wrap items-baseline gap-x-3">
+          <span className="text-slate-500">{discount}</span>
+          <span className="font-medium tabular-nums text-emerald-700">− {money(d.feeDeduction!)}</span>
+        </div>
+      )}
       {!virtual && !d.freight?.length && <p className="mt-2 text-sm text-amber-800">缺少原運費紀錄，請查核</p>}
       {!virtual && d.freight?.map(f => (
         <div key={f.id} className="mt-2 flex items-baseline gap-3">
@@ -563,7 +577,7 @@ function Details({ id, close }: { id: string; close: () => void }) {
                 <p className="text-slate-500">尚無運單</p>
               )}
               {o.deliveries.map((d) => (
-                <Shipment key={d.id} delivery={d} items={o.items} />
+                <Shipment key={d.id} delivery={d} shippingInfo={o.shippingInfo} items={o.items} />
               ))}
             </section>
           </>

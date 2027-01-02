@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { api, errorMessage } from "@/lib/api";
-import { dateTime } from "@/lib/format";
+import { dateTime, rounded } from "@/lib/format";
 import { useClampPage, useSellerView } from "@/lib/seller-view";
 import { sellerKey } from "@/lib/support";
 import type { Account } from "@/lib/types";
@@ -115,6 +115,42 @@ export function SellerProfilePage() {
   );
 }
 
+const channels = [
+  ["UNIMARTC2CFreeShippingThreshold", "7-ELEVEN"],
+  ["FAMIC2CFreeShippingThreshold", "全家"],
+  ["HILIFEC2CFreeShippingThreshold", "萊爾富"],
+  ["homeDeliveryFreeShippingThreshold", "常溫宅配"],
+  ["homeDeliveryRefrigFreeShippingThreshold", "冷藏宅配"],
+] as const;
+
+type ChannelThresholds = Partial<Record<typeof channels[number][0], number | null>>;
+
+function SellerThresholds({ sellerId }: { sellerId: string }) {
+  const rates = useQuery({
+    queryKey: ["shipping-fee", sellerId],
+    queryFn: ({ signal }) => api.request<Record<string, ChannelThresholds>>(
+      "/api/delivery/shipping-fee", { method: "POST", body: JSON.stringify({ accountIds: [sellerId] }), signal },
+    ),
+  });
+  return (
+    <section className="mb-5 border-t pt-4 text-sm" aria-label="目前免運門檻">
+      <h3 className="mb-3 font-semibold">目前免運門檻</h3>
+      {rates.isError ? <button className="text-blue-700" onClick={() => rates.refetch()}>載入失敗，重新載入</button>
+        : !rates.data ? <Loading /> : (
+          <dl className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-3 xl:grid-cols-5">
+            {channels.map(([key, label]) => {
+              const amount = rates.data[sellerId]?.[key];
+              return <div key={key}>
+                <dt className="text-xs text-slate-500">{label}</dt>
+                <dd className="mt-1 font-medium tabular-nums">{amount && amount > 0 ? "滿 NT$ " + rounded(amount) + " 免運" : "未設定"}</dd>
+              </div>;
+            })}
+          </dl>
+        )}
+    </section>
+  );
+}
+
 function SellerProfile({ seller }: { seller: Seller }) {
   const client = useQueryClient();
   const [next, setNext] = useState<Status>();
@@ -166,6 +202,7 @@ function SellerProfile({ seller }: { seller: Seller }) {
             </div>
           ))}
         </dl>
+        <SellerThresholds sellerId={seller.id} />
         {!seller.deletedAt && (
           <div className="flex flex-wrap gap-2 border-t pt-4">
             {statuses.filter(s => s !== seller.status).map(s => (

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { thresholdLabel } from "@/lib/shipping-threshold";
 import { OrdersPage } from "@/pages/orders";
 
 it.each([
@@ -18,12 +19,14 @@ it.each([
     : status === "delivered" ? { method: "self", note: "本人簽收" } : undefined;
   const order = {
     id: "order-id", merchantTradeNo: "ABC123", orderStatus: "paid", orderPayment: "ATM",
-    items: [{ id: "item", deliveryId: "1", quantity: 1, productNameAtSale: "商品",
+    shippingInfo: { nonCvsPickupGroup: [{ products: [{ variantId: "v" }], freeShippingThreshold: 100 }] },
+    items: [{ productVariantId: "v", id: "item", deliveryId: "1", quantity: 1, productNameAtSale: "商品",
       unitPriceAtSale: 100, seller: { id: "store", name: "測試店" } }],
     deliveries: [{ id: "1", status, merchantTradeNo: "SHIP1", RtnMsg: status === "delivered" ? "訂單已完成交付" : null,
       LogisticsType: temperature === "virtual" ? "virtual" : "home_delivery",
-      metadata: { temperature, dispatch }, freight: [{ id: "f", paid: "60", state: "open" }] }],
-    totalAmount: 160, subTotal: 100,
+      fee: 60, feeDeduction: status === "shipped" ? 60 : 0,
+      metadata: { temperature, dispatch }, freight: [{ id: "f", paid: status === "shipped" ? "0" : "60", state: "open" }] }],
+    totalAmount: status === "shipped" ? 100 : 160, subTotal: 100,
   };
   const request = vi.spyOn(api, "request").mockImplementation(async path =>
     path.includes("/list") ? { orders: [order], counts: { all: 1, paid: 1 }, total: 1, totalPages: 1 } : order);
@@ -37,7 +40,9 @@ it.each([
     if (temperature === "virtual") {
       expect(dialog.queryByText("原運費實收")).toBeNull();
     } else {
-      expect(dialog.getByText("原運費實收").parentElement).toHaveTextContent("NT$ 60");
+      expect(dialog.getByText("原運費實收").parentElement).toHaveTextContent(status === "shipped" ? "NT$ 0" : "NT$ 60");
+      if (status === "shipped") expect(dialog.getByText("運費減免(滿 NT$ 100 免運)").parentElement).toHaveTextContent("− NT$ 60");
+      else expect(dialog.queryByText(/滿 NT/)).toBeNull();
       if (status === "shipped") expect(dialog.getByText(/黑貓 · 物流單號 00123/)).toBeVisible();
       if (status === "delivered") expect(dialog.getByText(/賣家親送 · 本人簽收/)).toBeVisible();
     }
@@ -48,4 +53,16 @@ it.each([
   } finally {
     request.mockRestore();
   }
+});
+
+it("uses only the matching CVS snapshot and keeps legacy discounts unlabeled", () => {
+  const parcel = { LogisticsType: "CVS", fee: 69, feeDeduction: 69 };
+  const items = [{ productVariantId: "toothbrush" }];
+  const info = { cvsPickupGroup: [
+    { products: [{ variantId: "unrelated" }], freeShippingThreshold: 199 },
+    { products: [{ variantId: "toothbrush" }], freeShippingThreshold: 900 },
+  ] };
+  expect(thresholdLabel(info, parcel, items)).toBe("運費減免(滿 NT$ 900 免運)");
+  expect(thresholdLabel(undefined, parcel, items)).toBeUndefined();
+  expect(thresholdLabel(info, { ...parcel, feeDeduction: 20 }, items)).toBeUndefined();
 });
