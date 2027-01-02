@@ -3,7 +3,10 @@ import { Link, useParams } from "react-router-dom";
 import { ActionAcknowledgment, DeleteAction, SellerRecords } from "@/components/seller-records";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, ContactRound, Mail, MessageSquare, Search, Settings, Store } from "lucide-react";
+import {
+  ArrowLeft, Building2, CalendarDays, ChevronDown, CircleCheck, Clock, ContactRound, Hash,
+  IdCard, Mail, MapPin, MessageSquare, Phone, Search, Settings, Store, Truck, UserRound,
+} from "lucide-react";
 import { Popover } from "radix-ui";
 import { ErrorPanel, Feedback, Loading } from "@/components/feedback";
 import { Pagination, RefreshButton } from "@/components/list-controls";
@@ -106,7 +109,7 @@ export function SellerProfilePage() {
   });
   return (
     <div className="space-y-4">
-      <Link to={listLink("/sellers")} className="text-sm font-medium text-sky-800 hover:underline">← 返回賣家管理</Link>
+      <Link to={listLink("/sellers")} className="flex w-fit items-center gap-1.5 text-sm font-medium text-sky-800 hover:underline"><ArrowLeft className="size-4" aria-hidden />返回賣家管理</Link>
       {account.isPending ? <Loading /> : account.error ? (
         <ErrorPanel error={account.error} onRetry={() => account.refetch()} />
       ) : account.data.role !== "seller" || account.data.id !== sellerId ? (
@@ -133,17 +136,22 @@ function SellerThresholds({ sellerId }: { sellerId: string }) {
       "/api/delivery/shipping-fee", { method: "POST", body: JSON.stringify({ accountIds: [sellerId] }), signal },
     ),
   });
+  const thresholds = rates.data?.[sellerId];
+  const configured = channels.some(([key]) => thresholds?.[key] != null);
   return (
-    <section className="mb-5 border-t pt-4 text-sm" aria-label="目前免運門檻">
-      <h3 className="mb-3 font-semibold">目前免運門檻</h3>
+    <section className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t bg-slate-50/80 px-4 py-3 text-sm sm:px-5" aria-label="目前免運門檻">
+      <h3 className="flex items-center gap-2 font-semibold"><Truck className="size-4 text-slate-500" aria-hidden />目前免運門檻</h3>
       {rates.isError ? <button className="text-blue-700" onClick={() => rates.refetch()}>載入失敗，重新載入</button>
-        : !rates.data ? <Loading /> : (
-          <dl className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 sm:grid-cols-3 xl:grid-cols-5">
+        : !rates.data ? <span role="status">載入中…</span>
+        : !configured ? <span className="text-slate-500">所有通路皆未設定</span> : (
+          <dl className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 xl:w-auto xl:flex-1">
             {channels.map(([key, label]) => {
-              const amount = rates.data[sellerId]?.[key];
-              return <div key={key}>
-                <dt className="text-xs text-slate-500">{label}</dt>
-                <dd className="mt-1 font-medium tabular-nums">{amount == null ? "未設定" : amount === 0 ? "一律免運" : "滿 NT$ " + rounded(amount) + " 免運"}</dd>
+              const amount = thresholds?.[key];
+              return <div key={key} className="border-l pl-3">
+                <dt className="text-xs text-slate-600">{label}</dt>
+                <dd className={amount == null ? "text-slate-500" : "font-medium tabular-nums text-emerald-800"}>
+                  {amount == null ? "未設定" : amount === 0 ? "一律免運" : "滿 NT$ " + rounded(amount) + " 免運"}
+                </dd>
               </div>;
             })}
           </dl>
@@ -172,20 +180,27 @@ function SellerProfile({ seller }: { seller: Seller }) {
       setNext(undefined);
     },
   });
+  const [expanded, setExpanded] = useState(false);
   const company = seller.companyInfo;
   const fields = [
-    ["賣家 ID", seller.id], ["聯絡人", seller.realName], ["電話", seller.phone],
-    ["地址", seller.address], ["信箱驗證", seller.isEmailVerified ? "已驗證" : "未驗證"],
-    ["基本資料", seller.isProfileComplete ? "已完成" : "未完成"],
-    ["公司名稱", company?.companyName], ["統一編號", company?.taxId],
-    ["公司聯絡人", company?.contactName], ["公司電話", company?.contactPhone],
-    ["註冊時間", dateTime(seller.createdAt)], ["最後登入", dateTime(seller.lastLoginAt)],
-  ];
+    ["賣家 ID", seller.id, IdCard],
+    ["地址", seller.address, MapPin],
+    ["信箱驗證", seller.isEmailVerified ? "已驗證" : "未驗證", Mail],
+    ["基本資料", seller.isProfileComplete ? "已完成" : "未完成", ContactRound],
+    ["註冊時間", dateTime(seller.createdAt), CalendarDays],
+    ["最後登入", dateTime(seller.lastLoginAt), Clock],
+  ] as const;
+  const companyFields = [
+    ["公司名稱", company?.companyName, Store],
+    ["統一編號", company?.taxId, Hash],
+    ["公司聯絡人", company?.contactName, UserRound],
+    ["公司電話", company?.contactPhone, Phone],
+  ] as const;
   return (
     <>
       {notice && <Feedback message={notice} onDismiss={() => setNotice("")} />}
-      <section className="rounded-2xl border bg-white p-5 shadow-sm">
-        <div className="flex flex-wrap items-center gap-3">
+      <section className="overflow-hidden rounded-2xl border bg-white shadow-sm">
+        <div className="flex flex-wrap items-center gap-3 p-4 sm:p-5">
           <Avatar seller={seller} />
           <div className="min-w-0 flex-1 break-all">
             <div className="flex flex-wrap items-center gap-2">
@@ -196,10 +211,17 @@ function SellerProfile({ seller }: { seller: Seller }) {
             </div>
             <p className="text-sm text-slate-600">{seller.email}</p>
           </div>
+          <div className="order-last flex min-w-0 flex-1 basis-[calc(100%_-_110px)] flex-wrap gap-x-3 gap-y-1 text-sm lg:order-none lg:mr-4 lg:flex-none lg:max-w-[40%] lg:gap-x-5">
+            <span className="flex min-w-0 items-center gap-2 break-all"><ContactRound aria-hidden className="size-4 shrink-0 text-slate-500" /><span className="sr-only">聯絡人</span>{seller.realName || "—"}</span>
+            <span className="flex min-w-0 items-center gap-2 break-all tabular-nums"><Phone aria-hidden className="size-4 shrink-0 text-slate-500" /><span className="sr-only">電話</span>{seller.phone || "—"}</span>
+          </div>
+          <Button variant="ghost" className="order-last max-sm:px-1 lg:order-none" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            詳細資料<ChevronDown aria-hidden className={expanded ? "rotate-180" : ""} />
+          </Button>
           {!seller.deletedAt && (
             <Popover.Root>
               <Popover.Trigger asChild>
-                <Button variant="outline" className="shrink-0 self-start"><Settings aria-hidden />設定</Button>
+                <Button variant="outline" className="max-sm:size-8 max-sm:px-0"><Settings aria-hidden /><span className="max-sm:sr-only">設定</span></Button>
               </Popover.Trigger>
               <Popover.Portal>
                 <Popover.Content align="end" sideOffset={6} collisionPadding={12} aria-label="賣家帳號設定"
@@ -221,14 +243,30 @@ function SellerProfile({ seller }: { seller: Seller }) {
             </Popover.Root>
           )}
         </div>
-        <dl className="my-5 grid gap-x-5 gap-y-3 border-t pt-4 text-sm sm:grid-cols-2 xl:grid-cols-3">
-          {fields.map(([key, value]) => (
-            <div key={key}>
-              <dt className="text-xs text-slate-500">{key}</dt>
-              <dd className="mt-1 break-all">{value || "—"}</dd>
-            </div>
-          ))}
-        </dl>
+        {expanded && (
+          <div className="grid gap-5 border-t p-4 text-sm sm:p-5 xl:grid-cols-[3fr_2fr]">
+            {[
+              { title: "帳號資料", icon: UserRound, rows: fields },
+              { title: "公司資料", icon: Building2, rows: companyFields },
+            ].map(({ title, icon: SectionIcon, rows }) => (
+              <section key={title} className="min-w-0">
+                <h3 className="mb-3 flex items-center gap-2 font-semibold">
+                  <SectionIcon aria-hidden className="size-4 text-sky-700" />{title}
+                </h3>
+                <dl className="grid grid-cols-2 gap-3">
+                  {rows.map(([key, value, Icon]) => (
+                    <div key={key} className={key === "賣家 ID" || key === "地址" ? "col-span-2" : ""}>
+                      <dt className="flex items-center gap-1.5 text-xs text-slate-500">
+                        <Icon aria-hidden className="size-3.5 shrink-0" />{key}
+                      </dt>
+                      <dd className="mt-1 break-all">{value || "—"}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ))}
+          </div>
+        )}
         <SellerThresholds sellerId={seller.id} />
       </section>
       {next && (

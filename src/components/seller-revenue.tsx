@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ListOrdered, ReceiptText, RefreshCw } from "lucide-react";
+import { Tooltip } from "radix-ui";
+import { Info, ListOrdered, ReceiptText, RefreshCw } from "lucide-react";
 import { api } from "@/lib/api";
 import { useClampPage, useSellerView } from "@/lib/seller-view";
 import { dateTime, rounded } from "@/lib/format";
@@ -93,10 +94,65 @@ function queryFor(sellerId: string, dates: Dates) {
   return params;
 }
 
+const explanations: Record<string, string> = {
+  商品淨額: "商品銷售額扣除商品退款後的金額，尚未扣服務費。含金幣折抵，每 10 個金幣折合 NT$ 1，運費另計。",
+  服務費: "平台從商品銷售收取的費用，已扣除退款時退回的服務費。現金與金幣折合新台幣後加總。",
+  運費淨額: "宅配實收運費加上退回的運費補貼，再扣除賣家負擔的超商運費補貼和退貨運費。負數表示支出高於收入。",
+  額外退款: "商品退款以外的調整金額。正數表示額外補償買家，會減少賣家收益。負數表示少退給買家。",
+  實拿現金: "期間內入帳的現金收益，已計入服務費、退款、運費及收益調整。解鎖與提領不計入。",
+  實拿金幣: "期間內入帳的金幣收益，已計入金幣部分的服務費、退款及調整。解鎖與提領不計入。",
+  收益餘額: "目前待解鎖和已解鎖的收益總和，包含已申請提領但尚未扣款的部分。日期篩選不影響此餘額。",
+  待解鎖: "已入帳、尚未達到解鎖條件的收益，暫時無法提領。",
+  已解鎖: "已達解鎖條件的收益，仍包含提領及轉帳保留款。實際可申請金額請看「可提領」。",
+  提領保留: "待審核或處理中的提領申請已占用的現金與金幣，無法重複申請。",
+  可提領: "已解鎖收益扣除保留款後，現金取整元，金幣取 10 個的整數倍，餘數留在錢包。有欠款或因轉帳暫停提領時，可提領金額為零。",
+  可提領合計: "可提領現金加上可提領金幣的折算金額。每 10 個金幣折合 NT$ 1。",
+  欠款: "退款或其他扣款超過可扣收益時，尚待補足的金額。清償前無法提領。",
+  轉帳保留: "為等待扣款的買家轉帳預留的收益，先保留現金，再以金幣折抵。金額以新台幣顯示。",
+  目前餘額: "廣告錢包目前的總金額，含鎖定款。扣除鎖定款後才是可動用金額，與商品收益分開計算。",
+  其中鎖定: "廣告錢包中暫時無法動用的金額，已包含在目前餘額內。",
+  期間廣告費: "所選期間內，這位賣家的商品廣告因觀看而產生的費用總和。",
+  折算金幣: "將期間廣告費按每 NT$ 1 折合 10 個金幣換算，僅供對照，不會另外入帳。",
+  現金: "這筆交易的現金變動，以新台幣計。正數為增加，負數為扣除。解鎖列顯示本次解鎖額。",
+  金幣: "這筆交易的金幣變動，以個計。正數為增加，負數為扣除。解鎖列顯示本次解鎖數量。",
+  "商品銷售（扣費後）": "商品成交後扣除平台服務費，分別計入現金與金幣收益。",
+  退款: "退回商品款時沖回對應收益，並計入服務費退回與額外退款調整。",
+  超商運費補貼: "賣家為買家負擔的超商運費，從賣家收益扣除。",
+  宅配運費收入: "買家實付的常溫或冷藏宅配運費，免運時實收為零。",
+  退貨運費: "退貨寄送時由賣家負擔的物流費用。",
+  退回運費補貼: "先前從賣家收益扣除的運費補貼，沖回後加回收益。",
+  收益調整: "額外增加或扣除的收益，請參考該筆交易的關聯編號與備註。",
+  收益解鎖: "收益由待解鎖轉為已解鎖，收益餘額不變。",
+  提領: "從收益錢包扣除的提領款，不影響期間商品收益。",
+};
+
+function AccountingHint({ label }: { label: string }) {
+  const [open, setOpen] = useState(false);
+  const name = label.replace(/（[元個]）$/, "");
+  const text = explanations[name];
+  if (!text) return null;
+  return <Tooltip.Root open={open} onOpenChange={setOpen}>
+    <Tooltip.Trigger asChild>
+      <button type="button" aria-label={name + "說明"}
+        className="ml-0.5 inline-flex size-5 items-center justify-center rounded-full align-middle text-slate-500 hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-sky-700"
+        onClick={event => { event.preventDefault(); setOpen(true); }}>
+        <Info aria-hidden className="size-3.5" />
+      </button>
+    </Tooltip.Trigger>
+    <Tooltip.Portal>
+      <Tooltip.Content sideOffset={5} collisionPadding={12}
+        className="z-[70] max-w-[min(18rem,calc(100vw-24px))] rounded-lg bg-slate-950 px-3 py-2 text-sm leading-6 text-white shadow-lg">
+        {text}
+        <Tooltip.Arrow className="fill-slate-950" />
+      </Tooltip.Content>
+    </Tooltip.Portal>
+  </Tooltip.Root>;
+}
+
 function Metrics({ fields }: { fields: [string, string][] }) {
   return <dl className="flex flex-wrap gap-y-3 rounded-xl border bg-slate-50/70 py-3">
-    {fields.map(([label, value]) => <div key={label} className="min-w-32 flex-1 px-4">
-      <dt className="text-xs text-slate-500">{label}</dt>
+    {fields.map(([label, value]) => <div key={label} className="min-w-36 flex-1 px-4">
+      <dt className="text-xs text-slate-500">{label}<AccountingHint label={label} /></dt>
       <dd className="mt-1 break-all text-base font-semibold tabular-nums">{rounded(value)}</dd>
     </div>)}
   </dl>;
@@ -111,16 +167,16 @@ function Balances({ data: d }: { data: Summary }) {
   return <section className="space-y-2">
     <div className="flex flex-wrap items-baseline justify-between gap-2">
       <h3 className="font-semibold">收益錢包 · 目前餘額</h3>
-      <strong className="text-emerald-800">可提領合計 NT$ {rounded(d.withdrawableAmount)}</strong>
+      <strong className="text-emerald-800">可提領合計 NT$ {rounded(d.withdrawableAmount)}<AccountingHint label="可提領合計" /></strong>
     </div>
     <table className="w-full text-right tabular-nums">
       <thead className="text-xs text-slate-500"><tr><th className="py-2 text-left">項目</th><th>現金（元）</th><th>金幣（個）</th></tr></thead>
       <tbody>{rows.map(([label, cash, coins]) => <tr key={label} className="border-t last:bg-emerald-50 last:font-semibold">
-        <th className="py-1.5 text-left font-medium">{label}</th>
+        <th className="py-1.5 text-left font-medium">{label}<AccountingHint label={label} /></th>
         <td className="break-all">{rounded(cash)}</td><td className="break-all">{rounded(coins)}</td>
       </tr>)}</tbody>
     </table>
-    <p className="text-xs text-slate-600">欠款 NT$ {rounded(d.debt)}　轉帳保留 NT$ {rounded(d.captureReservedAmount)}</p>
+    <p className="text-xs text-slate-600">欠款 NT$ {rounded(d.debt)}<AccountingHint label="欠款" />　轉帳保留 NT$ {rounded(d.captureReservedAmount)}<AccountingHint label="轉帳保留" /></p>
     {d.transferBlocked && <p className="text-amber-800">轉帳處理中，暫時無法提領。</p>}
   </section>;
 }
@@ -134,7 +190,7 @@ function ReportRows({ data }: { data: Page }) {
   return <div className="min-w-0 overflow-x-auto">
     <table className="w-full text-right tabular-nums">
       <thead className="bg-slate-50 text-xs text-slate-600"><tr>
-        {headings.map(h => <th key={h} className="whitespace-nowrap px-3 py-2 first:text-left">{h}</th>)}
+        {headings.map(h => <th key={h} className="whitespace-nowrap px-3 py-2 first:text-left">{h}<AccountingHint label={h} /></th>)}
       </tr></thead>
       <tbody className="divide-y">{orders ? data.orders.map(row => (
         <tr key={row.orderId}>
@@ -149,7 +205,7 @@ function ReportRows({ data }: { data: Page }) {
         const detail = row.detail;
         const values = row.type === "release" ? detail : row;
         return <tr key={row.id}>
-          <td className="whitespace-nowrap px-3 py-3 text-left">{labels[row.type] || row.type}
+          <td className="whitespace-nowrap px-3 py-3 text-left">{labels[row.type] || row.type}<AccountingHint label={labels[row.type] || row.type} />
             <div className="text-xs text-slate-500">{dateTime(row.createdAt)}</div></td>
           <td className="px-3">{rounded(values.cash)}</td><td className="px-3">{rounded(values.coinValue, true)}</td>
           <td className="min-w-44 max-w-72 break-all px-3 text-xs">
@@ -278,7 +334,7 @@ export function SellerRevenue({ sellerId }: { sellerId: string }) {
     if (dates.preset && dates.preset !== "全部") setRevision(n => n + 1);
     else void query.refetch();
   }
-  return <div className="space-y-5 p-4 text-sm sm:p-5">
+  return <Tooltip.Provider delayDuration={250}><div className="space-y-5 p-4 text-sm sm:p-5">
     <div className="flex flex-wrap items-end gap-3">
       <DateFilters key={rangeKey(dates)} dates={dates} setDates={setDates} />
       <Button className="ml-auto" variant="outline" disabled={query.isFetching} onClick={refresh}>
@@ -315,5 +371,5 @@ export function SellerRevenue({ sellerId }: { sellerId: string }) {
       </p>
     </>}
     {dialog && <ReportDialog key={dialog} kind={dialog} sellerId={sellerId} dates={dates} close={() => setDialog(undefined)} />}
-  </div>;
+  </div></Tooltip.Provider>;
 }

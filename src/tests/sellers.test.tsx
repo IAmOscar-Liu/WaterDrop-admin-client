@@ -16,7 +16,7 @@ function readOnly([path, options]: Parameters<typeof api.request>) {
     options.body === JSON.stringify({ accountIds: ["seller-id"] }));
 }
 
-async function setup(overrides = {}, fail = false, url = "/sellers", deliveryOverrides = {}) {
+async function setup(overrides = {}, fail = false, url = "/sellers", deliveryOverrides = {}, noThresholds = false) {
   const user = userEvent.setup();
   const account = {
     id: "seller-id", role: "seller", status: "active", name: "晴天商店",
@@ -28,7 +28,7 @@ async function setup(overrides = {}, fail = false, url = "/sellers", deliveryOve
   let deleted = false;
   const request = vi.spyOn(api, "request").mockImplementation(async (path, options) => {
     if (path === "/api/delivery/shipping-fee") return {
-      "seller-id": { UNIMARTC2CFreeShippingThreshold: 199, FAMIC2CFreeShippingThreshold: 199,
+      "seller-id": noThresholds ? {} : { UNIMARTC2CFreeShippingThreshold: 199, FAMIC2CFreeShippingThreshold: 199,
         homeDeliveryFreeShippingThreshold: 1200, homeDeliveryRefrigFreeShippingThreshold: 0 },
     };
     if (path.startsWith("/api/admin/account/list?"))
@@ -154,7 +154,11 @@ it.each(["停用", "封鎖"])("explains %s before any account write and supports
 it("shows seller details and requires confirmation before submitting only the status", async () => {
   const { request, user } = await setup();
   await user.click(screen.getByText("查看詳情"));
-  expect(await screen.findByText("晴天公司")).toBeInTheDocument();
+  const details = await screen.findByRole("button", { name: "詳細資料", expanded: false });
+  expect(screen.queryByText("晴天公司")).toBeNull();
+  expect(screen.getByText("0900000000")).toBeInTheDocument();
+  await user.click(details);
+  expect(screen.getByText("晴天公司")).toBeInTheDocument();
   expect(screen.queryByText("secret-account")).not.toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "晴天商店" }).parentElement).toHaveTextContent("啟用");
   expect(screen.queryByText(/^(停用帳號|封鎖帳號|刪除賣家帳號)$/)).toBeNull();
@@ -529,4 +533,34 @@ it("separates current channel settings from the saved delivery threshold", async
   expect(rates.getByText("常溫宅配").parentElement).toHaveTextContent("滿 NT$ 1,200 免運");
   expect(rates.getByText("冷藏宅配").parentElement).toHaveTextContent("一律免運");
   expect((await screen.findByText("運費減免(滿 NT$ 900 免運)")).parentElement).toHaveTextContent("− NT$ 120");
+});
+
+it("explains earnings, wallet and ad figures without changing the report", async ({ onTestFinished }) => {
+  vi.stubGlobal("ResizeObserver", class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  const { user } = await setup({}, false, "/sellers/seller-id?tab=revenue");
+  const shipping = await screen.findByRole("button", { name: "運費淨額說明" });
+  await user.hover(shipping);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent("負數表示支出高於收入");
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("tooltip")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "可提領說明" }));
+  expect(await screen.findByRole("tooltip")).toHaveTextContent("餘數留在錢包");
+  await user.keyboard("{Escape}");
+  const coins = screen.getByRole("button", { name: "折算金幣說明" });
+  await user.click(screen.getByRole("button", { name: "期間廣告費說明" }));
+  await user.tab();
+  expect(coins).toHaveFocus();
+  expect(await screen.findByRole("tooltip")).toHaveTextContent("不會另外入帳");
+});
+
+it("summarizes unset shipping thresholds once", async () => {
+  await setup({}, false, "/sellers/seller-id", {}, true);
+  const rates = within(await screen.findByLabelText("目前免運門檻"));
+  expect(await rates.findByText("所有通路皆未設定")).toBeInTheDocument();
+  expect(rates.queryByText("未設定")).toBeNull();
 });
