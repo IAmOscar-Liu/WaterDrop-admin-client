@@ -28,6 +28,7 @@ const labels = {
 const kinds = { compensation: "額外補償", shortage: "缺貨退回商品款", atm: "退貨退款" };
 type State = keyof typeof labels;
 type Transfer = {
+  split?: { peerId: string; peerStatus: State; peerMethod: "credit" | "bank"; total: number; bankAmount: number };
   method?: "credit" | "bank";
   id: string;
   status: State;
@@ -54,6 +55,10 @@ type Transfer = {
   canReopenCard?: boolean;
   history: { route?: string; actor: string; note?: string; status: State; at: string }[];
 };
+function waitingForPeer(row: Transfer) {
+  return row.status === "paid" && row.split && row.split.peerStatus !== "paid";
+}
+
 function approvalMethod(row: Transfer) {
   // A manual retry also records "approved". Keep the original approval method.
   const lastReview = row.history.map(entry => entry.status).lastIndexOf("review");
@@ -157,8 +162,11 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
   const available = Math.max(0, Number(row.balance) - Number(row.protected));
   const additional = Math.max(0, row.amount - available);
   const card = row.method === "credit";
+  const canReject = !row.split || ["review", "auto", "correction", "approved", "failed"].includes(row.split.peerStatus);
   const waitingSince = [...row.history].reverse().find(e => e.status === "waiting_capture")?.at;
-  const actionLabel = (key: keyof typeof actions) => manual && key === "approve" ? "確認已匯款並核准"
+  const actionLabel = (key: keyof typeof actions) => row.split && key === "reject" ? "駁回兩筆申請"
+    : row.split && card && key === "reconcile" && row.status === "unknown" ? "確認此筆已刷退"
+    : manual && key === "approve" ? "確認已匯款並核准"
     : card && key === "reconcile" && row.status === "unknown" ? "確認已退款，補帳結案"
     : card && key === "approve" ? "核准原卡刷退"
     : card && key === "retry" ? "重試模擬刷退" : actions[key];
@@ -190,8 +198,17 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
           <DialogTitle>
             {kinds[row.kind]} · {money(row.amount)}
           </DialogTitle>
-          <DialogDescription>{manual ? "人工匯款登記" : card ? (__API_ENV__ === "stg" ? "綠界正式刷退" : row.history[0]?.route === "sandbox" ? "綠界測試環境刷退" : "歷史模擬刷退") : "模擬銀行，未實際匯款"} · {labels[row.status]}</DialogDescription>
+          <DialogDescription>{manual ? "人工匯款登記" : card ? (__API_ENV__ === "stg" ? "綠界正式刷退" : row.history[0]?.route === "sandbox" ? "綠界測試環境刷退" : "歷史模擬刷退") : "模擬銀行，未實際匯款"} · {waitingForPeer(row) ? "已付款，待另一筆付款" : labels[row.status]}</DialogDescription>
         </DialogHeader>
+        {row.split && (
+          <div className="space-y-1 rounded-lg bg-blue-50 p-3 text-sm text-blue-950">
+            <p className="font-semibold">分筆退款合計 {money(row.split.total)}，本筆 {money(row.amount)}</p>
+            <p>另一筆為{row.kind === "atm" ? "額外補償" : "退貨退款"}（{row.split.peerMethod === "credit" ? "原卡刷退" : "銀行轉帳"}）
+              {money(row.split.total - row.amount)} · {row.split.peerStatus === "paid" ? "已付款" : labels[row.split.peerStatus]}</p>
+            <p className="break-all text-xs">關聯申請編號 {row.split.peerId}</p>
+            <p>請分別核對兩筆付款。兩筆都付款成功後，系統會一併結案。</p>
+          </div>
+        )}
         {row.orderId && (
           <a className="text-sm text-blue-700 underline" href={`/orders?orderId=${row.orderId}`} target="_blank" rel="noreferrer">
             查看原運單與運費退款紀錄
@@ -295,7 +312,7 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
             <div className="flex flex-wrap justify-end gap-2">
               {card && action("switch_bank")}
               {action("return")}
-              {action("reject")}
+              {canReject && action("reject")}
               {action("approve")}
             </div>
           </>
@@ -314,7 +331,7 @@ function Review({ row, close }: { row: Transfer; close: () => void }) {
           {row.canReopenCard ? action("reopen_card") : <p>缺少交易比對資料，無法退回待審核。</p>}
         </>)}
         {row.status === "failed" && action("retry")}
-        {((row.status === "unknown" && !row.dueAt) || (row.status === "paid" && !row.dueAt)) && action("reconcile")}
+        {((row.status === "unknown" && !row.dueAt) || (row.status === "paid" && !row.dueAt && !waitingForPeer(row))) && action("reconcile")}
         {mutation.error && (
           <p role="alert" className="text-red-700">
             {mutation.error.message}
@@ -384,14 +401,14 @@ export function BuyerTransfersPage() {
                   {time(row.createdAt)}
                   <p className="text-xs text-slate-500">{row.tradeNo || row.id.slice(0, 8)}</p>
                 </td>
-                <td className="p-4">{kinds[row.kind]}</td>
+                <td className="p-4">{kinds[row.kind]}{row.split && <p className="text-xs text-blue-700">分筆退款</p>}</td>
                 <td className="p-4">{row.method === "credit" ? "原卡刷退" : "銀行轉帳"}</td>
                 <td className="p-4">
                   {row.seller} → {row.buyer}
                 </td>
                 <td className="p-4 font-semibold tabular-nums">{"NT$ " + rounded(row.amount)}</td>
                 <td className="p-4">{approvalMethod(row)}</td>
-                <td className="p-4">{labels[row.status]}</td>
+                <td className="p-4">{waitingForPeer(row) ? "已付款，待另一筆付款" : labels[row.status]}</td>
                 <td className="p-4">
                   <Button variant="outline" onClick={() => setSelected(row)}>
                     {row.status === "review" ? "審核" : "詳情"}
