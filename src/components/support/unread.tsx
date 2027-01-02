@@ -1,3 +1,4 @@
+import { SidebarCount } from "../sidebar-count";
 import {
   createContext,
   useContext,
@@ -41,21 +42,26 @@ export function SupportProvider({ children }: { children: ReactNode }) {
 export function UnreadBadge({
   audience = "buyer",
   count,
+  sidebar = false,
   className = "",
 }: {
   audience?: "buyer" | "seller" | "all";
   count?: number;
+  sidebar?: boolean;
   className?: string;
 }) {
   const { totalUnread, sellerUnread } = useSupport();
   const n = count ?? (audience === "all" ? totalUnread + sellerUnread : audience === "seller" ? sellerUnread : totalUnread);
   if (!n) return null;
+  const label = n + " 則未讀訊息";
+  const display = n > 99 ? "99+" : n;
+  if (sidebar) return <SidebarCount count={display} label={label} />;
   return (
     <span
-      aria-label={n + " 則未讀訊息"}
+      aria-label={label}
       className={`inline-flex min-w-5 shrink-0 justify-center rounded-full bg-red-600 px-1.5 text-xs font-semibold leading-5 text-white tabular-nums ${className}`}
     >
-      {n > 99 ? "99+" : n}
+      {display}
     </span>
   );
 }

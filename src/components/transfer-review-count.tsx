@@ -1,3 +1,4 @@
+import { SidebarCount } from "./sidebar-count";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
@@ -11,10 +12,12 @@ export function TransferReviewCount({ sidebar = false }: { sidebar?: boolean }) 
     refetchInterval: sidebar ? 15000 : 5000,
   });
   if (!data?.total) return null;
+  const label = `待審核 ${data.total} 筆`;
+  if (sidebar) return <SidebarCount count={data.total} label={label} />;
   return (
     <span
-      aria-label={`待審核 ${data.total} 筆`}
-      className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-semibold tabular-nums text-white ${sidebar ? "ml-auto" : "ml-1"}`}
+      aria-label={label}
+      className="ml-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-semibold tabular-nums text-white"
     >
       {data.total}
     </span>

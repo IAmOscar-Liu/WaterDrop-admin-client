@@ -1,3 +1,4 @@
+import { SidebarCount } from "./sidebar-count";
 import { queue, type Direction } from "@/lib/wallet-requests";
 import { exceptionQueue } from "@/lib/exception-queue";
 import { TransferReviewCount } from "./transfer-review-count";
@@ -43,11 +44,11 @@ export function QueueCount({to}:{to:string}) {
     ...exceptionQueue<{ total: number }>(endpoint, "new"),
     select: result => result.total,
   });
-  return data ? <span className="ml-auto rounded-full bg-amber-100 px-2 text-xs text-amber-900">{data}</span> : null;
+  return <SidebarCount count={data} />;
 }
 function WalletCount({direction}:{direction:Direction}) {
   const {data}=useQuery({...queue(direction,{status:"pending",limit:"1"}),select:page=>page.total});
-  return data ? <span className="ml-auto rounded-full bg-red-600 px-2 text-xs text-white">{data}</span> : null;
+  return <SidebarCount count={data} />;
 }
 function Sidebar({ close }: { close?: () => void }) {
   return (
@@ -97,8 +98,8 @@ function Sidebar({ close }: { close?: () => void }) {
               {to === "/buyer-transfers" && <TransferReviewCount sidebar />}
               {to === "/deposits" && <WalletCount direction="deposit" />}
               {to === "/withdrawals" && <WalletCount direction="withdrawal" />}
-              {to === "/seller-support" && <UnreadBadge audience="seller" className="ml-auto" />}
-              {to === "/support" && <UnreadBadge className="ml-auto" />}
+              {to === "/seller-support" && <UnreadBadge audience="seller" sidebar />}
+              {to === "/support" && <UnreadBadge sidebar />}
             </NavLink>
             ))}
           </section>
