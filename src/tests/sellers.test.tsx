@@ -135,6 +135,7 @@ async function acknowledge(user: ReturnType<typeof userEvent.setup>, action: str
 it.each(["停用", "封鎖"])("explains %s before any account write and supports cancellation", async (action) => {
   const { request, user } = await setup();
   await user.click(screen.getByText("查看詳情"));
+  await user.click(await screen.findByRole("button", { name: "設定" }));
   await user.click(await screen.findByText(action + "帳號"));
   const dialog = screen.getByRole("dialog", { name: "確認" + action + "賣家帳號？" });
   expect(dialog).toHaveTextContent("晴天商店 · shop@example.test");
@@ -155,10 +156,14 @@ it("shows seller details and requires confirmation before submitting only the st
   await user.click(screen.getByText("查看詳情"));
   expect(await screen.findByText("晴天公司")).toBeInTheDocument();
   expect(screen.queryByText("secret-account")).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "晴天商店" }).parentElement).toHaveTextContent("啟用");
+  expect(screen.queryByText(/^(停用帳號|封鎖帳號|刪除賣家帳號)$/)).toBeNull();
+  await user.click(await screen.findByRole("button", { name: "設定" }));
   await user.click(screen.getByText("封鎖帳號"));
   await acknowledge(user, "封鎖賣家帳號", "確認封鎖");
   await user.click(screen.getByText("取消"));
   expect(request.mock.calls.some(([, opts]) => opts?.method === "PUT")).toBe(false);
+  await user.click(await screen.findByRole("button", { name: "設定" }));
   await user.click(screen.getByText("封鎖帳號"));
   await user.click(await acknowledge(user, "封鎖賣家帳號", "確認封鎖"));
   await screen.findByText("晴天商店 的帳號已封鎖。");
@@ -171,6 +176,7 @@ it("shows seller details and requires confirmation before submitting only the st
 it("keeps failed reactivation visible and does not enable chat", async () => {
   const { user } = await setup({ status: "inactive" }, true);
   await user.click(screen.getByText("查看詳情"));
+  await user.click(await screen.findByRole("button", { name: "設定" }));
   await user.click(await screen.findByText("啟用帳號"));
   await user.click(screen.getByText("確認啟用"));
   expect(await screen.findByRole("alert")).toHaveTextContent("您沒有執行此操作的權限");
@@ -257,6 +263,7 @@ it("requires a separate confirmation for product and account soft deletion", asy
   await user.click(await acknowledge(user, "刪除商品", "確認刪除"));
   await screen.findByText("尚無商品與廣告紀錄");
   expect(request).toHaveBeenCalledWith("/api/admin/product/p1", { method: "DELETE" });
+  await user.click(await screen.findByRole("button", { name: "設定" }));
   await user.click(screen.getByText("刪除賣家帳號"));
   const dialog = screen.getByRole("dialog", { name: "確認刪除賣家帳號？" });
   expect(dialog).toHaveTextContent("App 會隱藏商品與廣告");
@@ -270,7 +277,7 @@ it("requires a separate confirmation for product and account soft deletion", asy
   await user.click(await acknowledge(user, "刪除賣家帳號", "確認刪除賣家帳號"));
   await screen.findByText("已刪除");
   expect(request).toHaveBeenCalledWith("/api/admin/account/seller-id", { method: "DELETE" });
-  expect(screen.queryByText("啟用帳號")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "設定" })).toBeNull();
 });
 
 it("filters each seller tab independently and reads shipment and return history while suspended", async () => {

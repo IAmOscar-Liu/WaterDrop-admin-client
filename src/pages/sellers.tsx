@@ -3,7 +3,8 @@ import { Link, useParams } from "react-router-dom";
 import { ActionAcknowledgment, DeleteAction, SellerRecords } from "@/components/seller-records";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, ContactRound, Mail, MessageSquare, Search, Store } from "lucide-react";
+import { CircleCheck, ContactRound, Mail, MessageSquare, Search, Settings, Store } from "lucide-react";
+import { Popover } from "radix-ui";
 import { ErrorPanel, Feedback, Loading } from "@/components/feedback";
 import { Pagination, RefreshButton } from "@/components/list-controls";
 import { Button } from "@/components/ui/button";
@@ -187,12 +188,38 @@ function SellerProfile({ seller }: { seller: Seller }) {
         <div className="flex flex-wrap items-center gap-3">
           <Avatar seller={seller} />
           <div className="min-w-0 flex-1 break-all">
-            <h2 className="text-lg font-semibold">{seller.name || "未設定店名"}</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-semibold">{seller.name || "未設定店名"}</h2>
+              <span className={"shrink-0 rounded-full px-3 py-1 text-sm " + colors[seller.status]}>
+                {seller.deletedAt ? "已刪除" : labels[seller.status]}
+              </span>
+            </div>
             <p className="text-sm text-slate-600">{seller.email}</p>
           </div>
-          <span className={"rounded-full px-3 py-1 text-sm " + colors[seller.status]}>
-            {seller.deletedAt ? "已刪除" : labels[seller.status]}
-          </span>
+          {!seller.deletedAt && (
+            <Popover.Root>
+              <Popover.Trigger asChild>
+                <Button variant="outline" className="shrink-0 self-start"><Settings aria-hidden />設定</Button>
+              </Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Content align="end" sideOffset={6} collisionPadding={12} aria-label="賣家帳號設定"
+                  className="z-50 grid w-48 gap-2 rounded-xl border bg-white p-3 shadow-xl">
+                  {statuses.filter(s => s !== seller.status).map(s => (
+                    <Popover.Close key={s} asChild>
+                      <Button variant="outline" onClick={() => { update.reset(); setAcknowledged(false); setNext(s); }}>
+                        {labels[s]}帳號
+                      </Button>
+                    </Popover.Close>
+                  ))}
+                  <DeleteAction kind="account" id={seller.id} name={(seller.name || "未設定店名") + " · " + seller.email}
+                    onDeleted={async () => {
+                      await refresh();
+                      setNotice("帳號已軟刪除，App 已隱藏商品與廣告。");
+                    }} />
+                </Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          )}
         </div>
         <dl className="my-5 grid gap-x-5 gap-y-3 border-t pt-4 text-sm sm:grid-cols-2 xl:grid-cols-3">
           {fields.map(([key, value]) => (
@@ -203,20 +230,6 @@ function SellerProfile({ seller }: { seller: Seller }) {
           ))}
         </dl>
         <SellerThresholds sellerId={seller.id} />
-        {!seller.deletedAt && (
-          <div className="flex flex-wrap gap-2 border-t pt-4">
-            {statuses.filter(s => s !== seller.status).map(s => (
-              <Button key={s} variant="outline" onClick={() => { update.reset(); setAcknowledged(false); setNext(s); }}>
-                {labels[s]}帳號
-              </Button>
-            ))}
-            <DeleteAction kind="account" id={seller.id} name={(seller.name || "未設定店名") + " · " + seller.email}
-              onDeleted={async () => {
-                await refresh();
-                setNotice("帳號已軟刪除，App 已隱藏商品與廣告。");
-              }} />
-          </div>
-        )}
       </section>
       {next && (
         <Dialog open onOpenChange={open => { if (!open && !update.isPending) setNext(undefined); }}>
