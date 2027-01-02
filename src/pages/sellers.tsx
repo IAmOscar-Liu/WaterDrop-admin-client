@@ -143,7 +143,7 @@ function SellerThresholds({ sellerId }: { sellerId: string }) {
               const amount = rates.data[sellerId]?.[key];
               return <div key={key}>
                 <dt className="text-xs text-slate-500">{label}</dt>
-                <dd className="mt-1 font-medium tabular-nums">{amount && amount > 0 ? "滿 NT$ " + rounded(amount) + " 免運" : "未設定"}</dd>
+                <dd className="mt-1 font-medium tabular-nums">{amount == null ? "未設定" : amount === 0 ? "一律免運" : "滿 NT$ " + rounded(amount) + " 免運"}</dd>
               </div>;
             })}
           </dl>

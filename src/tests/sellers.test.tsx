@@ -29,7 +29,7 @@ async function setup(overrides = {}, fail = false, url = "/sellers", deliveryOve
   const request = vi.spyOn(api, "request").mockImplementation(async (path, options) => {
     if (path === "/api/delivery/shipping-fee") return {
       "seller-id": { UNIMARTC2CFreeShippingThreshold: 199, FAMIC2CFreeShippingThreshold: 199,
-        homeDeliveryFreeShippingThreshold: 1200, homeDeliveryRefrigFreeShippingThreshold: 500 },
+        homeDeliveryFreeShippingThreshold: 1200, homeDeliveryRefrigFreeShippingThreshold: 0 },
     };
     if (path.startsWith("/api/admin/account/list?"))
       return { accounts: [{ ...account }], counts: { all: 30, active: 25, inactive: 5, banned: 0 }, total: 30, totalPages: 2 };
@@ -527,6 +527,6 @@ it("separates current channel settings from the saved delivery threshold", async
   expect(await rates.findAllByText("滿 NT$ 199 免運")).toHaveLength(2);
   expect(rates.getByText("萊爾富").parentElement).toHaveTextContent("未設定");
   expect(rates.getByText("常溫宅配").parentElement).toHaveTextContent("滿 NT$ 1,200 免運");
-  expect(rates.getByText("冷藏宅配").parentElement).toHaveTextContent("滿 NT$ 500 免運");
+  expect(rates.getByText("冷藏宅配").parentElement).toHaveTextContent("一律免運");
   expect((await screen.findByText("運費減免(滿 NT$ 900 免運)")).parentElement).toHaveTextContent("− NT$ 120");
 });
